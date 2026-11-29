@@ -517,6 +517,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Gets or sets the shown tab of the opened <see cref="Vault"/>, starting at 0.
+    /// </summary>
+    public byte VaultTab { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the vault of the player is currently locked by a pin.
     /// </summary>
     public bool IsVaultLocked { get; set; }

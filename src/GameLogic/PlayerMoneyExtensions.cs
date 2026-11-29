@@ -74,7 +74,7 @@ public static class PlayerMoneyExtensions
 
         // The sum is calculated as long and limited to int.MaxValue, so it can't wrap and the value fits into an int.
         var maximum = player.GameContext?.Configuration?.MaximumVaultMoney ?? int.MaxValue;
-        if ((long)player.Vault.ItemStorage.Money + value > maximum)
+        if ((long)(player.Account?.Vault ?? player.Vault.ItemStorage).Money + value > maximum)
         {
             return false;
         }

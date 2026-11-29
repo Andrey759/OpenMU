@@ -12,7 +12,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForTradeCont
     public partial class TradeContextModel
     {
         private TradeContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("cf84136b-2f3c-45cd-bdba-12d159157a17"), entityTypeCount: 49)
+            : base(skipDetectChanges: false, modelId: new Guid("a2735262-7af0-4f69-be99-8c452290c55d"), entityTypeCount: 50)
         {
         }
 
@@ -66,6 +66,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForTradeCont
             var skillCharacterClass = SkillCharacterClassEntityType.Create(this);
             var skillEntry = SkillEntryEntityType.Create(this);
             var statAttribute = StatAttributeEntityType.Create(this);
+            var vaultTab = VaultTabEntityType.Create(this);
             var waitingItem = WaitingItemEntityType.Create(this);
 
             AccountAttributeGrantEntityType.CreateForeignKey1(accountAttributeGrant, account);
@@ -96,6 +97,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForTradeCont
             SkillEntryEntityType.CreateForeignKey1(skillEntry, character);
             StatAttributeEntityType.CreateForeignKey1(statAttribute, account);
             StatAttributeEntityType.CreateForeignKey2(statAttribute, character);
+            VaultTabEntityType.CreateForeignKey1(vaultTab, account);
             WaitingItemEntityType.CreateForeignKey1(waitingItem, character);
             WaitingItemEntityType.CreateForeignKey2(waitingItem, item);
 
@@ -147,6 +149,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForTradeCont
             SkillCharacterClassEntityType.CreateAnnotations(skillCharacterClass);
             SkillEntryEntityType.CreateAnnotations(skillEntry);
             StatAttributeEntityType.CreateAnnotations(statAttribute);
+            VaultTabEntityType.CreateAnnotations(vaultTab);
             WaitingItemEntityType.CreateAnnotations(waitingItem);
 
             AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);

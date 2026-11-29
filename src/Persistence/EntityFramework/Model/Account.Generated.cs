@@ -34,6 +34,15 @@ internal partial class Account : MUnique.OpenMU.DataModel.Entities.Account, IIde
     public Guid Id { get; set; }
     
     /// <summary>
+    /// Gets the raw collection of <see cref="VaultTabs" />.
+    /// </summary>
+    public ICollection<VaultTab> RawVaultTabs { get; } = new EntityFramework.List<VaultTab>();
+    
+    /// <inheritdoc/>
+    [NotMapped]
+    public override ICollection<MUnique.OpenMU.DataModel.Entities.VaultTab> VaultTabs => base.VaultTabs ??= new CollectionAdapter<MUnique.OpenMU.DataModel.Entities.VaultTab, VaultTab>(this.RawVaultTabs);
+
+    /// <summary>
     /// Gets the raw collection of <see cref="Characters" />.
     /// </summary>
     public ICollection<Character> RawCharacters { get; } = new EntityFramework.List<Character>();

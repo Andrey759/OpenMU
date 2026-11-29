@@ -7,6 +7,7 @@ namespace MUnique.OpenMU.GameLogic.PlayerActions;
 using MUnique.OpenMU.GameLogic.Crywolf;
 using MUnique.OpenMU.GameLogic.NPC;
 using MUnique.OpenMU.GameLogic.PlayerActions.Quests;
+using MUnique.OpenMU.GameLogic.PlayerActions.Vault;
 using MUnique.OpenMU.GameLogic.PlugIns;
 using MUnique.OpenMU.GameLogic.Views;
 using MUnique.OpenMU.GameLogic.Views.Guild;
@@ -106,11 +107,10 @@ public class TalkNpcAction
 
                 break;
             case NpcWindow.VaultStorage:
-                player.Account!.Vault ??= player.PersistenceContext.CreateNew<ItemStorage>();
-                var warehouseSize = player.Account.IsVaultExtended ? InventoryConstants.WarehouseSize * 2 : InventoryConstants.WarehouseSize;
                 var character = player.SelectedCharacter!;
                 var waitingItemCount = character.WaitingItems?.Count ?? 0;
-                player.Vault = new Storage(warehouseSize, 0, 0, player.Account.Vault, player.PutAsideWhenLoaded(character));
+                player.VaultTab = 0;
+                player.Vault = VaultTabAction.CreateTabStorage(player, 0, player.PutAsideWhenLoaded(character));
                 await player.InvokeViewPlugInAsync<IShowVaultPlugIn>(p => p.ShowVaultAsync()).ConfigureAwait(false);
                 if ((character.WaitingItems?.Count ?? 0) > waitingItemCount
                     && WaitingItemsDeliveryPlugIn.GetActive(player.GameContext) is { } delivery)

@@ -187,7 +187,7 @@ public class Storage : IStorage
     }
 
     /// <inheritdoc/>
-    public bool TryAddMoney(int value)
+    public virtual bool TryAddMoney(int value)
     {
         if (this.ItemStorage.Money + value < 0)
         {
@@ -199,7 +199,7 @@ public class Storage : IStorage
     }
 
     /// <inheritdoc/>
-    public bool TryRemoveMoney(int value)
+    public virtual bool TryRemoveMoney(int value)
     {
         if (this.ItemStorage.Money - value < 0)
         {

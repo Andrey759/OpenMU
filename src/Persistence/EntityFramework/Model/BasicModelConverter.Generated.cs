@@ -155,6 +155,7 @@ internal sealed class BasicModelConverter
             SkillEntry value => this.Convert(value),
             StatAttributeDefinition value => this.Convert(value),
             SystemConfiguration value => this.Convert(value),
+            VaultTab value => this.Convert(value),
             WaitingItem value => this.Convert(value),
             WarpInfo value => this.Convert(value),
             _ => source,
@@ -191,6 +192,14 @@ internal sealed class BasicModelConverter
         target.VaultPassword = source.VaultPassword;
         target.Vault = (MUnique.OpenMU.DataModel.Entities.ItemStorage)this.ConvertObject(source.Vault)!;
         target.IsVaultExtended = source.IsVaultExtended;
+        if (source.VaultTabs is { } vaultTabsItems)
+        {
+            foreach (var item in vaultTabsItems)
+            {
+                target.VaultTabs.Add((MUnique.OpenMU.DataModel.Entities.VaultTab)this.ConvertObject(item)!);
+            }
+        }
+
         target.WCoinC = source.WCoinC;
         target.WCoinP = source.WCoinP;
         target.GoblinPoints = source.GoblinPoints;
@@ -3284,6 +3293,21 @@ internal sealed class BasicModelConverter
         target.NetworkObservationMaxSessionSizeMb = source.NetworkObservationMaxSessionSizeMb;
         target.NetworkObservationMaxTotalSizeMb = source.NetworkObservationMaxTotalSizeMb;
         target.NetworkObservationRetentionDays = source.NetworkObservationRetentionDays;
+        return target;
+    }
+
+    private BasicModel.VaultTab Convert(VaultTab source)
+    {
+        if (this._converted.TryGetValue(source, out var converted))
+        {
+            return (BasicModel.VaultTab)converted;
+        }
+
+        var target = new BasicModel.VaultTab();
+        this._converted.Add(source, target);
+        target.Id = source.Id;
+        target.Number = source.Number;
+        target.Items = (MUnique.OpenMU.DataModel.Entities.ItemStorage)this.ConvertObject(source.Items)!;
         return target;
     }
 

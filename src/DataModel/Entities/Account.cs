@@ -125,6 +125,13 @@ public class Account
     public bool IsVaultExtended { get; set; }
 
     /// <summary>
+    /// Gets or sets the additional tabs of the vault, after the first tab <see cref="Vault"/>.
+    /// </summary>
+    [MemberOfAggregate]
+    [HiddenAtCreation]
+    public virtual ICollection<VaultTab> VaultTabs { get; protected set; } = null!;
+
+    /// <summary>
     /// Gets or sets the available WCoin (C) of the cash shop.
     /// </summary>
     /// <remarks>

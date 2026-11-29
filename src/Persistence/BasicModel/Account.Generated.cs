@@ -47,6 +47,27 @@ public partial class Account : MUnique.OpenMU.DataModel.Entities.Account, IIdent
     }
 
     /// <summary>
+    /// Gets the raw collection of <see cref="VaultTabs" />.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonPropertyName("vaultTabs")]
+    public ICollection<VaultTab> RawVaultTabs { get; } = new List<VaultTab>();
+    
+    /// <inheritdoc/>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public override ICollection<MUnique.OpenMU.DataModel.Entities.VaultTab> VaultTabs
+    {
+        get => base.VaultTabs ??= new CollectionAdapter<MUnique.OpenMU.DataModel.Entities.VaultTab, VaultTab>(this.RawVaultTabs);
+        protected set
+        {
+            this.VaultTabs.Clear();
+            foreach (var item in value)
+            {
+                this.VaultTabs.Add(item);
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets the raw collection of <see cref="Characters" />.
     /// </summary>
     [System.Text.Json.Serialization.JsonPropertyName("characters")]

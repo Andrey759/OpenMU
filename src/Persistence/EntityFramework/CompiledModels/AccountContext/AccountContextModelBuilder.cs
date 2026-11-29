@@ -12,7 +12,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForAccountCo
     public partial class AccountContextModel
     {
         private AccountContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("bd8cf6b1-c27c-4863-a680-567e553dc2f8"), entityTypeCount: 50)
+            : base(skipDetectChanges: false, modelId: new Guid("6e7f487e-63d1-41c7-bf55-286dde177c2d"), entityTypeCount: 51)
         {
         }
 
@@ -67,6 +67,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForAccountCo
             var skillCharacterClass = SkillCharacterClassEntityType.Create(this);
             var skillEntry = SkillEntryEntityType.Create(this);
             var statAttribute = StatAttributeEntityType.Create(this);
+            var vaultTab = VaultTabEntityType.Create(this);
             var waitingItem = WaitingItemEntityType.Create(this);
 
             AccountEntityType.CreateForeignKey1(account, itemStorage);
@@ -100,6 +101,8 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForAccountCo
             SkillEntryEntityType.CreateForeignKey1(skillEntry, character);
             StatAttributeEntityType.CreateForeignKey1(statAttribute, account);
             StatAttributeEntityType.CreateForeignKey2(statAttribute, character);
+            VaultTabEntityType.CreateForeignKey1(vaultTab, account);
+            VaultTabEntityType.CreateForeignKey2(vaultTab, itemStorage);
             WaitingItemEntityType.CreateForeignKey1(waitingItem, character);
             WaitingItemEntityType.CreateForeignKey2(waitingItem, item);
 
@@ -152,6 +155,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForAccountCo
             SkillCharacterClassEntityType.CreateAnnotations(skillCharacterClass);
             SkillEntryEntityType.CreateAnnotations(skillEntry);
             StatAttributeEntityType.CreateAnnotations(statAttribute);
+            VaultTabEntityType.CreateAnnotations(vaultTab);
             WaitingItemEntityType.CreateAnnotations(waitingItem);
 
             AddAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);

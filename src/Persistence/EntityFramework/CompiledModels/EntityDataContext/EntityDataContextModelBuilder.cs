@@ -12,7 +12,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForEntityDat
     public partial class EntityDataContextModel
     {
         private EntityDataContextModel()
-            : base(skipDetectChanges: false, modelId: new Guid("265f0f2e-638f-4ec5-8ec3-a189197d916a"), entityTypeCount: 130)
+            : base(skipDetectChanges: false, modelId: new Guid("4a3c5102-fd20-4ee2-a4a5-42aa3333f8b2"), entityTypeCount: 131)
         {
         }
 
@@ -146,6 +146,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForEntityDat
             var statAttribute = StatAttributeEntityType.Create(this);
             var statAttributeDefinition = StatAttributeDefinitionEntityType.Create(this);
             var systemConfiguration = SystemConfigurationEntityType.Create(this);
+            var vaultTab = VaultTabEntityType.Create(this);
             var waitingItem = WaitingItemEntityType.Create(this);
             var warpInfo = WarpInfoEntityType.Create(this);
 
@@ -402,6 +403,8 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForEntityDat
             StatAttributeEntityType.CreateForeignKey3(statAttribute, attributeDefinition);
             StatAttributeDefinitionEntityType.CreateForeignKey1(statAttributeDefinition, attributeDefinition);
             StatAttributeDefinitionEntityType.CreateForeignKey2(statAttributeDefinition, characterClass);
+            VaultTabEntityType.CreateForeignKey1(vaultTab, account);
+            VaultTabEntityType.CreateForeignKey2(vaultTab, itemStorage);
             WaitingItemEntityType.CreateForeignKey1(waitingItem, character);
             WaitingItemEntityType.CreateForeignKey2(waitingItem, item);
             WarpInfoEntityType.CreateForeignKey1(warpInfo, gameConfiguration);
@@ -535,6 +538,7 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.CompiledModels.ForEntityDat
             StatAttributeEntityType.CreateAnnotations(statAttribute);
             StatAttributeDefinitionEntityType.CreateAnnotations(statAttributeDefinition);
             SystemConfigurationEntityType.CreateAnnotations(systemConfiguration);
+            VaultTabEntityType.CreateAnnotations(vaultTab);
             WaitingItemEntityType.CreateAnnotations(waitingItem);
             WarpInfoEntityType.CreateAnnotations(warpInfo);
 

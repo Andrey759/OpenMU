@@ -6574,4 +6574,31 @@
   <data name="WaitingItemReason_NoSpaceWhenLoaded_Description" xml:space="preserve">
     <value>The item found no place when its storage was loaded, e.g. because the size of its definition grew.</value>
   </data>
+  <data name="Account_VaultTabs_Caption" xml:space="preserve">
+    <value>Vault Tabs</value>
+  </data>
+  <data name="Account_VaultTabs_Description" xml:space="preserve">
+    <value>The additional tabs of the vault. The first tab is the vault itself.</value>
+  </data>
+  <data name="VaultTab_TypeCaption" xml:space="preserve">
+    <value>Vault Tab</value>
+  </data>
+  <data name="VaultTab_TypeCaptionPlural" xml:space="preserve">
+    <value>Vault Tabs</value>
+  </data>
+  <data name="VaultTab_TypeDescription" xml:space="preserve">
+    <value>An additional tab of the vault of an account.</value>
+  </data>
+  <data name="VaultTab_Number_Caption" xml:space="preserve">
+    <value>Number</value>
+  </data>
+  <data name="VaultTab_Number_Description" xml:space="preserve">
+    <value>The number of the tab, starting at 1. The vault itself is the tab 0.</value>
+  </data>
+  <data name="VaultTab_Items_Caption" xml:space="preserve">
+    <value>Items</value>
+  </data>
+  <data name="VaultTab_Items_Description" xml:space="preserve">
+    <value>The items of the tab.</value>
+  </data>
 </root>
