@@ -20,6 +20,11 @@ using MUnique.OpenMU.Pathfinding;
 public class MiniGameContext : AsyncDisposable, IEventStateProvider
 {
     /// <summary>
+    /// Gets an entering duration which replaces the configured one for games created in the current async flow.
+    /// </summary>
+    internal static readonly AsyncLocal<TimeSpan?> EnterDurationOverride = new();
+
+    /// <summary>
     /// The duration of the countdown message phase, which also acts as the minimum
     /// duration of the entering, game, and exit phases.
     /// </summary>
@@ -41,6 +46,8 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
 
     private readonly SkippableDelay _skipDelay;
 
+    private readonly TimeSpan _enterDuration;
+
     private int _gameLoopStarted;
 
     private Stopwatch? _elapsedTimeSinceStart;
@@ -58,7 +65,8 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
         this._mapInitializer = mapInitializer;
         this.Key = key;
         this.Definition = definition;
-        this.EnterEndsAtUtc = DateTime.UtcNow.Add(definition.EnterDuration.AtLeast(CountdownMessageDuration));
+        this._enterDuration = EnterDurationOverride.Value ?? definition.EnterDuration;
+        this.EnterEndsAtUtc = DateTime.UtcNow.Add(this._enterDuration.AtLeast(CountdownMessageDuration));
         this.Logger = this._gameContext.LoggerFactory.CreateLogger(this.GetType());
         this.DropGenerator = this._gameContext.DropGenerator;
         this._skipDelay = new SkippableDelay(this.Logger, this);
@@ -730,7 +738,7 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
         {
             await this.NotifyPlugInsAsync<IMiniGameEntranceOpenedPlugIn>(p => p.MiniGameEntranceOpenedAsync(this)).ConfigureAwait(false);
 
-            var enterDuration = this.Definition.EnterDuration.AtLeast(this.MinimumEnterDuration);
+            var enterDuration = this._enterDuration.AtLeast(this.MinimumEnterDuration);
             var gameDuration = this.Definition.GameDuration.AtLeast(CountdownMessageDuration);
             var exitDuration = this.Definition.ExitDuration.Subtract(CountdownMessageDuration).AtLeast(CountdownMessageDuration);
 

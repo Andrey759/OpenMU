@@ -5,6 +5,7 @@
 namespace MUnique.OpenMU.GameLogic.PlugIns.PeriodicTasks;
 
 using System.Collections.Concurrent;
+using System.Threading;
 using MUnique.OpenMU.GameLogic.MiniGames;
 using MUnique.OpenMU.GameLogic.PlayerActions.MiniGames;
 using MUnique.OpenMU.PlugIns;
@@ -14,11 +15,13 @@ using MUnique.OpenMU.PlugIns;
 /// </summary>
 /// <typeparam name="TConfiguration">Implementation of the mini game configuration class.</typeparam>
 /// <typeparam name="TGameState">Implementation of the mini game state class.</typeparam>
-public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : PeriodicTaskBasePlugIn<TConfiguration, TGameState>, ISupportDefaultCustomConfiguration, IPeriodicMiniGameStartPlugIn
+public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : PeriodicTaskBasePlugIn<TConfiguration, TGameState>, ISupportDefaultCustomConfiguration, IPeriodicMiniGameStartPlugIn, IMiniGameEntranceDurationOverride
     where TConfiguration : MiniGameStartConfiguration
     where TGameState : PeriodicTaskGameServerState
 {
     private static readonly ConcurrentDictionary<(Type PlugInType, IGameContext GameContext), EntranceAnnouncement> Announcements = new();
+
+    private long _nextEnterDurationTicks = -1;
 
     /// <inheritdoc />
     public abstract MiniGameType Key { get; }
@@ -34,6 +37,12 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
 
     /// <inheritdoc />
     public bool IsEnabledOn(IGameContext gameContext) => this.IsEnabledOnContext(gameContext);
+
+    /// <inheritdoc />
+    public void SetNextEnterDuration(TimeSpan? enterDuration)
+    {
+        Interlocked.Exchange(ref this._nextEnterDurationTicks, enterDuration?.Ticks ?? -1);
+    }
 
     /// <inheritdoc />
     public virtual async ValueTask DisposeRunningGamesAsync(IGameContext gameContext)
@@ -182,6 +191,10 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
 
         await this.DisposeStaleGamesAsync(state.Context).ConfigureAwait(false);
 
+        var overrideTicks = Interlocked.Exchange(ref this._nextEnterDurationTicks, -1);
+        TimeSpan? enterDurationOverride = overrideTicks >= 0 ? TimeSpan.FromTicks(overrideTicks) : null;
+        MiniGameContext.EnterDurationOverride.Value = enterDurationOverride;
+
         var enterDuration = TimeSpan.Zero;
         var gamesCreated = 0;
         foreach (var miniGameDefinition in miniGameDefinitions)
@@ -192,8 +205,10 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
             await state.Context.MiniGames.GetOrCreateAsync(miniGameDefinition, null!).ConfigureAwait(false);
             gamesCreated++;
 
-            enterDuration = miniGameDefinition.EnterDuration;
+            enterDuration = enterDurationOverride ?? miniGameDefinition.EnterDuration;
         }
+
+        MiniGameContext.EnterDurationOverride.Value = null;
 
         if (gamesCreated == 0)
         {
