@@ -347,7 +347,7 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
             var resultItem = player.PersistenceContext.CreateNew<Item>();
             resultItem.Definition = craftingResultItem.ItemDefinition ?? throw Error.NotInitializedProperty(craftingResultItem, nameof(craftingResultItem.ItemDefinition));
             resultItem.Level = resultItem.Definition.Group == ItemConstants.Fruits.Group && resultItem.Definition.Number == ItemConstants.Fruits.Number
-                ? (byte)new List<int> { 0, 1, 2, 3, 4 }.SelectWeightedRandom([30, 25, 20, 20, CanIncreaseCommand(player) ? 5 : 0])
+                ? SelectFruitLevel(player, referencedItems)
                 : (byte)Rand.NextInt(craftingResultItem.RandomMinimumLevel, craftingResultItem.RandomMaximumLevel + 1);
 
             this.AddRandomLuckOption(resultItem, player, successRate, input);
@@ -362,6 +362,49 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
         }
 
         return resultList;
+    }
+
+    /// <summary>
+    /// Personal server: the type (level) of a crafted fruit follows the nature of the character class, and the fruit
+    /// type change (a fruit as ingredient) never gives the type of the fruit which went in.
+    /// </summary>
+    /// <param name="player">The crafting player.</param>
+    /// <param name="ingredients">The ingredients of the mix.</param>
+    /// <returns>The fruit level: 0 energy, 1 vitality, 2 agility, 3 strength, 4 command.</returns>
+    private static byte SelectFruitLevel(Player player, IList<CraftingRequiredItemLink> ingredients)
+    {
+        var weights = GetFruitWeights(player.SelectedCharacter?.CharacterClass);
+        if (!CanIncreaseCommand(player))
+        {
+            weights[4] = 0;
+        }
+
+        var inputFruit = ingredients.SelectMany(link => link.Items)
+            .FirstOrDefault(i => i.Definition?.Group == ItemConstants.Fruits.Group && i.Definition.Number == ItemConstants.Fruits.Number);
+        if (inputFruit is not null && inputFruit.Level < weights.Length)
+        {
+            weights[inputFruit.Level] = 0;
+        }
+
+        return (byte)new List<int> { 0, 1, 2, 3, 4 }.SelectWeightedRandom(weights);
+    }
+
+    /// <summary>
+    /// Gets the weights of the fruit types (energy, vitality, agility, strength, command) for a class family.
+    /// </summary>
+    private static int[] GetFruitWeights(CharacterClass? characterClass)
+    {
+        return (characterClass?.Number / 4) switch
+        {
+            0 => [50, 20, 20, 10, 0], // Dark Wizard
+            1 => [10, 25, 20, 45, 0], // Dark Knight
+            2 => [15, 20, 45, 20, 0], // Fairy Elf
+            3 => [35, 20, 15, 30, 0], // Magic Gladiator
+            4 => [15, 15, 15, 30, 25], // Dark Lord
+            5 => [50, 20, 20, 10, 0], // Summoner
+            6 => [10, 30, 20, 40, 0], // Rage Fighter
+            _ => [30, 25, 20, 20, 5],
+        };
     }
 
     /// <summary>
