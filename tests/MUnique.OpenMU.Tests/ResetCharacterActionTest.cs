@@ -110,6 +110,34 @@ public class ResetCharacterActionTest
     }
 
     /// <summary>
+    /// Verifies that a reset which resets the stats returns the points of the used fruits as free points,
+    /// and that every reset raises the fruit limit.
+    /// </summary>
+    [Test]
+    public async Task ResetReturnsFruitPointsAsFreePointsAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 400;
+        player.Money = 2_000;
+        player.SelectedCharacter!.UsedFruitPoints = 30;
+        Assert.That(player.SelectedCharacter.GetMaximumFruitPoints(), Is.EqualTo(CharacterExtensions.BaseFruitPoints));
+
+        var requiredItem = new ItemDefinition { Name = "Jewel of Creation", Group = 14, Number = 22, Width = 1, Height = 1 };
+        var configuration = this.CreateConfiguration(requiredItem);
+        configuration.ResetStats = true;
+        player.GameContext.FeaturePlugIns.AddPlugIn(new ResetFeaturePlugIn { Configuration = configuration }, true);
+
+        await AddRequiredItemsAsync(player, requiredItem, 4).ConfigureAwait(false);
+        var action = new ResetCharacterAction(player, await CreateResetNpcAsync(player).ConfigureAwait(false));
+        await action.ResetCharacterAsync().ConfigureAwait(false);
+
+        Assert.That((int)player.Attributes[Stats.Resets], Is.EqualTo(1));
+        Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(830));
+        Assert.That(player.SelectedCharacter.UsedFruitPoints, Is.EqualTo(30));
+        Assert.That(player.SelectedCharacter.GetMaximumFruitPoints(), Is.EqualTo(CharacterExtensions.BaseFruitPoints + CharacterExtensions.FruitPointsPerReset));
+    }
+
+    /// <summary>
     /// Verifies add mode behavior when replace mode is disabled.
     /// </summary>
     [Test]

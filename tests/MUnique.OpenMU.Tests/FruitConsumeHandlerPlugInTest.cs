@@ -24,6 +24,32 @@ public class FruitConsumeHandlerPlugInTest
     private const byte StrengthFruitLevel = 3;
 
     /// <summary>
+    /// Tests that an added fruit always succeeds and adds the configured points to its stat.
+    /// </summary>
+    [Test]
+    public async Task AddedFruitAlwaysAddsItsPointsAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 100;
+        player.Attributes[Stats.BaseStrength] = 100;
+        player.SelectedCharacter!.UsedFruitPoints = 200;
+        var fruit = new Item
+        {
+            Definition = new ItemDefinition { Group = 13, Number = 15, Width = 1, Height = 1, Durability = 1 },
+            Durability = 1,
+            Level = StrengthFruitLevel,
+            ItemSlot = FruitSlot,
+        };
+        await player.Inventory!.AddItemAsync(FruitSlot, fruit).ConfigureAwait(false);
+
+        var consumed = await new FruitConsumeHandlerPlugIn().ConsumeItemAsync(player, fruit, null, FruitUsage.AddPoints).ConfigureAwait(false);
+
+        Assert.That(consumed, Is.True);
+        Assert.That((int)player.Attributes[Stats.BaseStrength], Is.EqualTo(100 + FruitConsumeHandlerPlugIn.PointsPerAddedFruit));
+        Assert.That(player.SelectedCharacter.UsedFruitPoints, Is.EqualTo(200 + FruitConsumeHandlerPlugIn.PointsPerAddedFruit));
+    }
+
+    /// <summary>
     /// Tests that the points which a fruit removes are returned as level up points, like the client shows it.
     /// The first ten removed points always succeed.
     /// </summary>

@@ -7,6 +7,7 @@ namespace MUnique.OpenMU.GameLogic.PlayerActions.Items;
 using System.Runtime.CompilerServices;
 using MUnique.OpenMU.DataModel.Configuration.ItemCrafting;
 using MUnique.OpenMU.DataModel.Configuration.Items;
+using MUnique.OpenMU.GameLogic.Attributes;
 using MUnique.OpenMU.GameLogic.Views.NPC;
 
 /// <summary>
@@ -346,7 +347,7 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
             var resultItem = player.PersistenceContext.CreateNew<Item>();
             resultItem.Definition = craftingResultItem.ItemDefinition ?? throw Error.NotInitializedProperty(craftingResultItem, nameof(craftingResultItem.ItemDefinition));
             resultItem.Level = resultItem.Definition.Group == ItemConstants.Fruits.Group && resultItem.Definition.Number == ItemConstants.Fruits.Number
-                ? (byte)new List<int> { 0, 1, 2, 3, 4 }.SelectWeightedRandom([30, 25, 20, 20, 5])
+                ? (byte)new List<int> { 0, 1, 2, 3, 4 }.SelectWeightedRandom([30, 25, 20, 20, CanIncreaseCommand(player) ? 5 : 0])
                 : (byte)Rand.NextInt(craftingResultItem.RandomMinimumLevel, craftingResultItem.RandomMaximumLevel + 1);
 
             this.AddRandomLuckOption(resultItem, player, successRate, input);
@@ -361,5 +362,14 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
         }
 
         return resultList;
+    }
+
+    /// <summary>
+    /// Personal server: a fruit of command is useless for classes without command, so they don't get it.
+    /// </summary>
+    private static bool CanIncreaseCommand(Player player)
+    {
+        return player.SelectedCharacter?.CharacterClass?.StatAttributes
+            .Any(a => a.IncreasableByPlayer && a.Attribute == Stats.BaseLeadership) ?? true;
     }
 }

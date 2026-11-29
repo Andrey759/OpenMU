@@ -13,25 +13,28 @@ using Nito.Disposables.Internals;
 /// </summary>
 public static class CharacterExtensions
 {
-    private const int MaxLevel = 400;
-    private static readonly ushort[] FruitPointsPerLevel = GetFruitPoints(400).ToArray();
-    private static readonly ushort[] FruitPointsPerLevelMagicGladiator = GetFruitPoints(700).ToArray();
-    private static readonly ushort[] FruitPointsPerLevelDarkLord = GetFruitPoints(500).ToArray();
+    /// <summary>
+    /// The fruit points every character can use before the first reset.
+    /// </summary>
+    public const int BaseFruitPoints = 500;
+
+    /// <summary>
+    /// The fruit points which every reset adds to the limit.
+    /// </summary>
+    public const int FruitPointsPerReset = 100;
 
     /// <summary>
     /// Gets the maximum fruit points of the character.
     /// </summary>
     /// <param name="character">The character.</param>
     /// <returns>The maximum fruit points of the character.</returns>
+    /// <remarks>
+    /// Personal server: the limit doesn't depend on the level or the class, it grows with the resets instead.
+    /// </remarks>
     public static ushort GetMaximumFruitPoints(this Character character)
     {
-        var index = (int)character.Attributes.First(a => a.Definition == Stats.Level).Value - 1;
-        return character.CharacterClass?.FruitCalculation switch
-        {
-            FruitCalculationStrategy.DarkLord => FruitPointsPerLevelDarkLord[index],
-            FruitCalculationStrategy.MagicGladiator => FruitPointsPerLevelMagicGladiator[index],
-            _ => FruitPointsPerLevel[index],
-        };
+        var resets = (int)(character.Attributes.FirstOrDefault(a => a.Definition == Stats.Resets)?.Value ?? 0);
+        return (ushort)Math.Min(ushort.MaxValue, BaseFruitPoints + (FruitPointsPerReset * resets));
     }
 
     /// <summary>
@@ -137,19 +140,5 @@ public static class CharacterExtensions
             .Select(i => i.DropItemGroup)
             .WhereNotNull()
             ?? Enumerable.Empty<DropItemGroup>();
-    }
-
-    private static IEnumerable<ushort> GetFruitPoints(int divisor)
-    {
-        var current = 2;
-        for (int i = 0; i < MaxLevel; i++)
-        {
-            if (((i + 1) % 10) == 0)
-            {
-                current += (3 * (i + 11) / divisor) + 2;
-            }
-
-            yield return (ushort)current;
-        }
     }
 }

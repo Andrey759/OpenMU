@@ -214,6 +214,13 @@ public class ResetCharacterAction
         {
             this._player.SelectedCharacter!.LevelUpPoints += resetProgression.PointsForReset;
         }
+
+        if (configuration.ResetStats)
+        {
+            // Personal server: the stats which fruits added were just reset, so they come back as free points.
+            // The used fruit points stay counted, the limit grows with the resets instead.
+            this._player.SelectedCharacter!.LevelUpPoints += this._player.SelectedCharacter.UsedFruitPoints;
+        }
     }
 
     private async ValueTask MoveHomeAsync()
