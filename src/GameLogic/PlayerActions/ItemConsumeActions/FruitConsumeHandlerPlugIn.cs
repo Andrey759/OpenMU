@@ -23,6 +23,12 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
     /// </summary>
     public const byte PointsPerAddedFruit = 10;
 
+    /// <summary>
+    /// The stat points which a fruit removes (personal server; the original removes 1 to 9 points at random).
+    /// Fewer are removed when the stat would fall below the base value of the class.
+    /// </summary>
+    public const byte PointsPerRemovedFruit = 50;
+
     /// <inheritdoc />
     public override ItemIdentifier Key => ItemConstants.Fruits;
 
@@ -77,7 +83,9 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
         }
 
         // Personal server: a fruit always succeeds, so the last fruit before the limit isn't a gamble.
-        var points = (byte)Math.Min(maximumRemainingPoints, isAdding ? PointsPerAddedFruit : GetRandomRemovedPoints());
+        var points = isAdding
+            ? (byte)Math.Min(maximumRemainingPoints, PointsPerAddedFruit)
+            : (byte)Math.Min(Math.Min(maximumRemainingPoints, PointsPerRemovedFruit), player.Attributes![statAttribute] - statAttributeDefinition.BaseValue);
         if (isAdding)
         {
             player.Attributes![statAttribute] += points;
@@ -96,32 +104,6 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 
         await this.ConsumeSourceItemAsync(player, item).ConfigureAwait(false);
         return true;
-    }
-
-    private static int GetRandomRemovedPoints()
-    {
-        var random = Rand.NextInt(0, 101);
-        if (random < 50)
-        {
-            return 1;
-        }
-
-        if (random < 75)
-        {
-            return 3;
-        }
-
-        if (random < 91)
-        {
-            return 5;
-        }
-
-        if (random < 98)
-        {
-            return 7;
-        }
-
-        return 9;
     }
 
     private AttributeDefinition GetStatAttribute(Item item)

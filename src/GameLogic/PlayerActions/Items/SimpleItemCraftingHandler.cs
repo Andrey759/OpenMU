@@ -42,17 +42,19 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
         long totalCraftingPrice = 0;
         items = new List<CraftingRequiredItemLink>(this._settings.RequiredItems.Count);
         var storage = player.TemporaryStorage?.Items.ToList() ?? new List<Item>();
+        var setCount = this.GetSetCount(storage);
         foreach (var requiredItem in this._settings.RequiredItems.OrderByDescending(i => i.MinimumAmount))
         {
             var foundItems = storage.Where(item => this.RequiredItemMatches(item, requiredItem)).ToList();
             var itemCount = foundItems.Sum(i => i.IsStackable() ? i.Durability : 1);
-            if (itemCount < requiredItem.MinimumAmount)
+            var minimumAmount = requiredItem.MinimumAmount * setCount;
+            if (itemCount < minimumAmount)
             {
                 player.Logger.LogWarning("LackingMixItems: Suspicious action for player with name: {0}, could be hack attempt. Missing item(s): {1}", player.Name, requiredItem);
                 return CraftingResult.LackingMixItems;
             }
 
-            if (itemCount > requiredItem.MaximumAmount && requiredItem.MaximumAmount > 0)
+            if (itemCount > requiredItem.MaximumAmount * setCount && requiredItem.MaximumAmount > 0)
             {
                 player.Logger.LogWarning("TooManyItems: Suspicious action for player with name: {0}, could be hack attempt. ItemCount: {1}, Required: {2}", player.Name, itemCount, requiredItem);
                 return CraftingResult.TooManyItems;
@@ -64,7 +66,7 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
                 // of the rate which is based on the price of the other items.
                 if (requiredItem.AddPercentage > 0)
                 {
-                    addedRateByFixedPercentage += (int)(requiredItem.AddPercentage * (itemCount - requiredItem.MinimumAmount));
+                    addedRateByFixedPercentage += (int)(requiredItem.AddPercentage * (itemCount - minimumAmount));
                 }
                 else
                 {
@@ -73,7 +75,7 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
             }
             else
             {
-                rate += (byte)(requiredItem.AddPercentage * (itemCount - requiredItem.MinimumAmount));
+                rate += (int)Math.Min(byte.MaxValue, requiredItem.AddPercentage * (itemCount - minimumAmount));
                 if (requiredItem.NpcPriceDivisor > 0)
                 {
                     // Clamp before casting: high-value items would otherwise overflow the byte and wrap around to a low rate.
@@ -177,7 +179,18 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
     /// <inheritdoc />
     protected override int GetPrice(byte successRate, IList<CraftingRequiredItemLink> requiredItems)
     {
-        return this._settings.Money + (this._settings.MoneyPerFinalSuccessPercentage * successRate);
+        var price = this._settings.Money + (this._settings.MoneyPerFinalSuccessPercentage * successRate);
+
+        // Personal server: a mix of several sets of ingredients (e.g. fruits) costs per set. A mix of one kind of
+        // ingredient, like the potions of bless and soul, keeps its price for any amount.
+        var hasFurtherIngredients = requiredItems.Any(link => link.ItemRequirement.Reference == 0 && link.ItemRequirement.MinimumAmount > 0);
+        if (this._settings.MultipleAllowed && hasFurtherIngredients
+            && requiredItems.FirstOrDefault(link => link.ItemRequirement.Reference > 0) is { } reference)
+        {
+            price = (int)Math.Min(int.MaxValue, (long)price * Math.Max(1, reference.Items.Count()));
+        }
+
+        return price;
     }
 
     /// <summary>
@@ -331,6 +344,27 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
     protected override void OnMixSucceeding(IList<CraftingRequiredItemLink> requiredItems)
     {
         this._mixInputs.AddOrUpdate(requiredItems, MixInput.Create(requiredItems.SelectMany(link => link.Items)));
+    }
+
+    /// <summary>
+    /// Personal server: a mix which allows multiple results (<see cref="SimpleCraftingSettings.MultipleAllowed"/>) takes
+    /// several sets of its ingredients, e.g. three Jewels of Creation and three Jewels of Chaos for three fruits.
+    /// The amount of the referenced item is the number of sets. The minimum and maximum amount of each ingredient count
+    /// per set; only the pieces beyond the sets add their <see cref="ItemCraftingRequiredItem.AddPercentage"/>
+    /// (e.g. an additional Jewel of Chaos).
+    /// </summary>
+    /// <param name="storage">The items in the crafting dialog.</param>
+    /// <returns>The number of sets, at least one.</returns>
+    private int GetSetCount(IReadOnlyCollection<Item> storage)
+    {
+        if (!this._settings.MultipleAllowed
+            || this._settings.RequiredItems.FirstOrDefault(r => r.Reference > 0) is not { } reference)
+        {
+            return 1;
+        }
+
+        var count = storage.Where(item => this.RequiredItemMatches(item, reference)).Sum(i => i.IsStackable() ? i.Durability : 1);
+        return Math.Max(1, (int)count);
     }
 
     private async ValueTask<List<Item>> CreateResultItemsAsync(Player player, IList<CraftingRequiredItemLink> referencedItems, ItemCraftingResultItem craftingResultItem, byte successRate)

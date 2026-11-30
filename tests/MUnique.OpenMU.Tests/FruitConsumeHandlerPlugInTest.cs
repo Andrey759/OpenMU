@@ -50,8 +50,7 @@ public class FruitConsumeHandlerPlugInTest
     }
 
     /// <summary>
-    /// Tests that the points which a fruit removes are returned as level up points, like the client shows it.
-    /// The first ten removed points always succeed.
+    /// Tests that a fruit removes its fixed points, which are returned as level up points, like the client shows it.
     /// </summary>
     [Test]
     public async Task RemovedPointsAreReturnedAsLevelUpPointsAsync()
@@ -72,8 +71,34 @@ public class FruitConsumeHandlerPlugInTest
 
         var removedPoints = 100 - (int)player.Attributes[Stats.BaseStrength];
         Assert.That(consumed, Is.True);
-        Assert.That(removedPoints, Is.InRange(1, 9));
+        Assert.That(removedPoints, Is.EqualTo(FruitConsumeHandlerPlugIn.PointsPerRemovedFruit));
         Assert.That(player.SelectedCharacter!.UsedNegFruitPoints, Is.EqualTo(removedPoints));
         Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(removedPoints));
+    }
+
+    /// <summary>
+    /// Tests that a fruit doesn't remove points below the base value of the class.
+    /// </summary>
+    [Test]
+    public async Task RemovedPointsStopAtTheBaseValueAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 100;
+        var baseValue = (int)player.SelectedCharacter!.CharacterClass!.StatAttributes.First(a => a.Attribute == Stats.BaseStrength).BaseValue;
+        player.Attributes[Stats.BaseStrength] = baseValue + 20;
+        var fruit = new Item
+        {
+            Definition = new ItemDefinition { Group = 13, Number = 15, Width = 1, Height = 1, Durability = 1 },
+            Durability = 1,
+            Level = StrengthFruitLevel,
+            ItemSlot = FruitSlot,
+        };
+        await player.Inventory!.AddItemAsync(FruitSlot, fruit).ConfigureAwait(false);
+
+        var consumed = await new FruitConsumeHandlerPlugIn().ConsumeItemAsync(player, fruit, null, FruitUsage.RemovePoints).ConfigureAwait(false);
+
+        Assert.That(consumed, Is.True);
+        Assert.That((int)player.Attributes[Stats.BaseStrength], Is.EqualTo(baseValue));
+        Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(20));
     }
 }
