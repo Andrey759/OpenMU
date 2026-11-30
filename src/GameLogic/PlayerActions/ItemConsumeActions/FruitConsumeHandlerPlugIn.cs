@@ -52,7 +52,8 @@ public class FruitConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
             return false;
         }
 
-        if (player.Inventory!.EquippedItems.Any())
+        // Personal server: only removing points needs the items taken off, so no equipped item loses its requirements.
+        if (!isAdding && player.Inventory!.EquippedItems.Any())
         {
             await player.InvokeViewPlugInAsync<IFruitConsumptionResponsePlugIn>(p => p.ShowResponseAsync(FruitConsumptionResult.PreventedByEquippedItems, 0, statAttribute)).ConfigureAwait(false);
             return false;
