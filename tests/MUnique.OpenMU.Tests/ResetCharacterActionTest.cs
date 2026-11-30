@@ -5,6 +5,7 @@
 namespace MUnique.OpenMU.Tests;
 
 using Microsoft.Extensions.Logging.Abstractions;
+using MUnique.OpenMU.AttributeSystem;
 using MUnique.OpenMU.DataModel.Configuration;
 using MUnique.OpenMU.DataModel.Configuration.Items;
 using MUnique.OpenMU.DataModel.Entities;
@@ -135,6 +136,31 @@ public class ResetCharacterActionTest
         Assert.That(player.SelectedCharacter.LevelUpPoints, Is.EqualTo(830));
         Assert.That(player.SelectedCharacter.UsedFruitPoints, Is.EqualTo(30));
         Assert.That(player.SelectedCharacter.GetMaximumFruitPoints(), Is.EqualTo(CharacterExtensions.BaseFruitPoints + CharacterExtensions.FruitPointsPerReset));
+    }
+
+    /// <summary>
+    /// Verifies that a reset which resets the stats to a level above 1 also gives the points of the levels below it.
+    /// </summary>
+    [Test]
+    public async Task ResetToHigherLevelGivesThePointsOfTheLowerLevelsAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Attributes![Stats.Level] = 400;
+        player.Money = 2_000;
+        const int pointsPerLevel = 5;
+        player.Attributes.AddElement(new SimpleElement(pointsPerLevel, AggregateType.AddRaw), Stats.PointsPerLevelUp);
+
+        var requiredItem = new ItemDefinition { Name = "Jewel of Creation", Group = 14, Number = 22, Width = 1, Height = 1 };
+        var configuration = this.CreateConfiguration(requiredItem);
+        configuration.ResetStats = true;
+        configuration.LevelAfterReset = 10;
+        player.GameContext.FeaturePlugIns.AddPlugIn(new ResetFeaturePlugIn { Configuration = configuration }, true);
+
+        await AddRequiredItemsAsync(player, requiredItem, 2).ConfigureAwait(false);
+        var action = new ResetCharacterAction(player, await CreateResetNpcAsync(player).ConfigureAwait(false));
+        await action.ResetCharacterAsync().ConfigureAwait(false);
+
+        Assert.That(player.SelectedCharacter!.LevelUpPoints, Is.EqualTo(800 + (9 * pointsPerLevel)));
     }
 
     /// <summary>

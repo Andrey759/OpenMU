@@ -220,6 +220,9 @@ public class ResetCharacterAction
             // Personal server: the stats which fruits added were just reset, so they come back as free points.
             // The used fruit points stay counted, the limit grows with the resets instead.
             this._player.SelectedCharacter!.LevelUpPoints += this._player.SelectedCharacter.UsedFruitPoints;
+
+            // Personal server: a reset to a level above 1 gives the points of the levels below it, too.
+            this._player.SelectedCharacter.LevelUpPoints += Math.Max(0, configuration.LevelAfterReset - 1) * (int)this._player.Attributes![Stats.PointsPerLevelUp];
         }
     }
 
