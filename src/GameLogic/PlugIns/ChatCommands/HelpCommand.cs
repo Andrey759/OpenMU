@@ -31,6 +31,7 @@ public class HelpCommand : IChatCommandPlugIn
         ("/help", "Show commands. '/help move' shows details of a command."),
         ("/move", "Teleport to a place, e.g. '/move losttower7'."),
         ("/event", "Start an event now with 1 minute to enter, e.g. '/event bc'."),
+        ("/sort", "Sort the inventory. '/sort vault' sorts the open vault tab."),
         ("/add", "Add stat points, e.g. '/add str 100'."),
         ("/addstr", "Add points to strength, e.g. '/addstr 100'."),
         ("/addagi", "Add points to agility, e.g. '/addagi 100'."),
