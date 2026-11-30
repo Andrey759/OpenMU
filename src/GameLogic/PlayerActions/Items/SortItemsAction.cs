@@ -20,7 +20,8 @@ public class SortItemsAction
     /// Sorts the inventory of the player.
     /// </summary>
     /// <param name="player">The player.</param>
-    public async ValueTask SortInventoryAsync(Player player)
+    /// <param name="cheapestFirst">If <c>true</c>, the cheapest items of a category come first; otherwise the most valuable.</param>
+    public async ValueTask SortInventoryAsync(Player player, bool cheapestFirst = false)
     {
         if (player.Inventory is not { } inventory || player.SelectedCharacter is not { } character)
         {
@@ -39,7 +40,7 @@ public class SortItemsAction
             sections.Add(new(InventoryConstants.FirstExtensionItemSlotIndex + (i * InventoryConstants.RowsOfOneExtension * InventoryConstants.RowSize), InventoryConstants.RowsOfOneExtension));
         }
 
-        if (!await SortAsync(player, inventory, sections).ConfigureAwait(false))
+        if (!await SortAsync(player, inventory, sections, cheapestFirst).ConfigureAwait(false))
         {
             await player.ShowBlueMessageAsync("Not enough free space to sort the inventory.").ConfigureAwait(false);
         }
@@ -51,7 +52,8 @@ public class SortItemsAction
     /// Sorts the shown tab of the opened vault.
     /// </summary>
     /// <param name="player">The player.</param>
-    public async ValueTask SortVaultAsync(Player player)
+    /// <param name="cheapestFirst">If <c>true</c>, the cheapest items of a category come first; otherwise the most valuable.</param>
+    public async ValueTask SortVaultAsync(Player player, bool cheapestFirst = false)
     {
         if (player.Vault is not { } vault
             || player.Account is not { } account
@@ -74,7 +76,7 @@ public class SortItemsAction
             .Select(page => new GridSection(page * InventoryConstants.WarehouseSize, InventoryConstants.WarehouseRows))
             .ToList();
 
-        if (!await SortAsync(player, vault, sections).ConfigureAwait(false))
+        if (!await SortAsync(player, vault, sections, cheapestFirst).ConfigureAwait(false))
         {
             await player.ShowBlueMessageAsync("Not enough free space to sort the vault tab.").ConfigureAwait(false);
         }
@@ -88,8 +90,9 @@ public class SortItemsAction
     /// <param name="player">The player.</param>
     /// <param name="storage">The storage.</param>
     /// <param name="sections">The sections of the storage which are sorted.</param>
+    /// <param name="cheapestFirst">If <c>true</c>, the cheapest items of a category come first; otherwise the most valuable.</param>
     /// <returns><c>false</c>, if no layout was found and the items stayed where they were.</returns>
-    internal static async ValueTask<bool> SortAsync(Player player, IStorage storage, IReadOnlyList<GridSection> sections)
+    internal static async ValueTask<bool> SortAsync(Player player, IStorage storage, IReadOnlyList<GridSection> sections, bool cheapestFirst = false)
     {
         bool IsInSections(Item item) => sections.Any(s => item.ItemSlot >= s.FirstSlot && item.ItemSlot < s.FirstSlot + (s.Rows * InventoryConstants.RowSize));
 
@@ -101,7 +104,7 @@ public class SortItemsAction
             await player.PersistenceContext.DeleteAsync(emptied).ConfigureAwait(false);
         }
 
-        if (ItemSortOrder.ComputeLayout(items, sections) is not { } layout)
+        if (ItemSortOrder.ComputeLayout(items, sections, cheapestFirst) is not { } layout)
         {
             return false;
         }
@@ -111,7 +114,7 @@ public class SortItemsAction
             return true;
         }
 
-        var originalSlots = items.ToDictionary(item => item, item => item.ItemSlot);
+        var originalSlots = items.ToDictionary<Item, Item, byte>(item => item, item => item.ItemSlot, ReferenceEqualityComparer.Instance);
         foreach (var item in items)
         {
             await storage.RemoveItemAsync(item).ConfigureAwait(false);

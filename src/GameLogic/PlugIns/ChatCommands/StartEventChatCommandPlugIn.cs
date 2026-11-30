@@ -43,16 +43,16 @@ public class StartEventChatCommandPlugIn : IChatCommandPlugIn
         new("happyhour", "Happy Hour", null, typeof(HappyHourPlugIn)),
     ];
 
+    /// <summary>
+    /// Gets the lines which describe the available events, for the help command.
+    /// </summary>
+    public static IEnumerable<string> HelpLines => Events.Select(e => $"{e.Key} - {e.Name}");
+
     /// <inheritdoc />
     public string Key => Command;
 
     /// <inheritdoc />
     public CharacterStatus MinCharacterStatusRequirement => CharacterStatus.Normal;
-
-    /// <summary>
-    /// Gets the lines which describe the available events, for the help command.
-    /// </summary>
-    public static IEnumerable<string> HelpLines => Events.Select(e => $"{e.Key} - {e.Name}");
 
     /// <inheritdoc />
     public async ValueTask HandleCommandAsync(Player player, string command)

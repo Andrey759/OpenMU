@@ -10,11 +10,11 @@ using MUnique.OpenMU.GameLogic.PlayerActions.Items;
 using MUnique.OpenMU.PlugIns;
 
 /// <summary>
-/// Handles the request of the client to sort the inventory or the shown vault tab (C1 05 F3 60 target).
-/// The target is 0 for the inventory and 1 for the vault. It's a packet of the personal server, the original clients don't send it.
+/// Handles the request of the client to sort the inventory or the shown vault tab (C1 06 F3 60 target order).
+/// The target is 0 for the inventory and 1 for the vault; the order is 0 for the most valuable first and 1 for the cheapest first (optional). It's a packet of the personal server, the original clients don't send it.
 /// </summary>
 [PlugIn]
-[Display(Name = "Sort items handler", Description = "Handles the request of the client to sort the inventory or the shown vault tab (C1 05 F3 60 target).")]
+[Display(Name = "Sort items handler", Description = "Handles the request of the client to sort the inventory or the shown vault tab (C1 06 F3 60 target order).")]
 [Guid("A7D3C2E1-60F3-4B8E-9C5A-2E7F1D4B8C60")]
 [BelongsToGroup(CharacterGroupHandlerPlugIn.GroupKey)]
 internal class SortItemsHandlerPlugIn : ISubPacketHandlerPlugIn
@@ -40,13 +40,14 @@ internal class SortItemsHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
+        var cheapestFirst = packet.Length > 5 && packet.Span[5] == 1;
         if (packet.Span[4] == 1)
         {
-            await this._action.SortVaultAsync(player).ConfigureAwait(false);
+            await this._action.SortVaultAsync(player, cheapestFirst).ConfigureAwait(false);
         }
         else
         {
-            await this._action.SortInventoryAsync(player).ConfigureAwait(false);
+            await this._action.SortInventoryAsync(player, cheapestFirst).ConfigureAwait(false);
         }
     }
 }

@@ -5,15 +5,6 @@
 namespace MUnique.OpenMU.GameLogic.PlayerActions.Items;
 
 /// <summary>
-/// A rectangular part of an item grid with <see cref="InventoryConstants.RowSize"/> columns,
-/// e.g. the inventory, an inventory extension or one page of the vault.
-/// An item never crosses the border of a section.
-/// </summary>
-/// <param name="FirstSlot">The slot of the upper left cell.</param>
-/// <param name="Rows">The number of rows.</param>
-public readonly record struct GridSection(int FirstSlot, int Rows);
-
-/// <summary>
 /// Places items of different sizes into the sections of a grid.
 /// Each item takes the first free place where it fits ("first fit"); the order of the items decides the result.
 /// </summary>

@@ -56,7 +56,7 @@ public class SortItemsActionTest
     }
 
     /// <summary>
-    /// Weapons come first, then armor, then jewels, then potions.
+    /// Weapons come first, then armor, then jewels, then potions; the grid is filled row by row.
     /// </summary>
     [Test]
     public void CategoriesAreOrdered()
@@ -69,9 +69,29 @@ public class SortItemsActionTest
         var layout = ItemSortOrder.ComputeLayout([potion, jewel, armor, sword], Inventory)!;
 
         Assert.That(layout[sword], Is.EqualTo(FirstSlot));
-        Assert.That(layout[armor], Is.EqualTo(FirstSlot + 24));
-        Assert.That(layout[jewel], Is.EqualTo(FirstSlot + 48));
-        Assert.That(layout[potion], Is.EqualTo(FirstSlot + 56));
+        Assert.That(layout[armor], Is.EqualTo(FirstSlot + 1));
+        Assert.That(layout[jewel], Is.EqualTo(FirstSlot + 3));
+        Assert.That(layout[potion], Is.EqualTo(FirstSlot + 4));
+    }
+
+    /// <summary>
+    /// The most valuable item of a kind comes first, or the cheapest when asked for.
+    /// </summary>
+    /// <param name="cheapestFirst">If the cheapest item comes first.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ValueOrderCanBeReversed(bool cheapestFirst)
+    {
+        var definition = new ItemDefinition { Group = 14, Number = 1, Width = 1, Height = 1, Durability = 1, Value = 1000 };
+        var cheap = new Persistence.BasicModel.Item { Definition = definition, Level = 0, Durability = 1 };
+        var valuable = new Persistence.BasicModel.Item { Definition = definition, Level = 11, Durability = 1 };
+        var priceCalculator = new ItemPriceCalculator();
+        Assume.That(priceCalculator.CalculateSellingPrice(valuable), Is.GreaterThan(priceCalculator.CalculateSellingPrice(cheap)));
+
+        var layout = ItemSortOrder.ComputeLayout([cheap, valuable], Inventory, cheapestFirst)!;
+
+        Assert.That(layout[cheapestFirst ? cheap : valuable], Is.EqualTo(FirstSlot));
+        Assert.That(layout[cheapestFirst ? valuable : cheap], Is.EqualTo(FirstSlot + 1));
     }
 
     /// <summary>
@@ -128,7 +148,7 @@ public class SortItemsActionTest
 
         Assert.That(sorted, Is.True);
         Assert.That(sword.ItemSlot, Is.EqualTo(FirstSlot));
-        Assert.That(potion1.ItemSlot, Is.EqualTo(FirstSlot + 24));
+        Assert.That(potion1.ItemSlot, Is.EqualTo(FirstSlot + 1));
         Assert.That(potion1.Durability, Is.EqualTo(10));
         Assert.That(inventory.Items, Does.Not.Contain(potion2));
         Assert.That(inventory.GetItem(FirstSlot), Is.SameAs(sword));

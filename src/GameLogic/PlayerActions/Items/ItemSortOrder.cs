@@ -6,7 +6,7 @@ namespace MUnique.OpenMU.GameLogic.PlayerActions.Items;
 
 /// <summary>
 /// Decides where the items of a grid go when it's sorted: by category first (weapons, shields, armor, wings, ...),
-/// then by the kind of item, then the most valuable first.
+/// then by value (the most valuable or the cheapest first), equal items next to each other.
 /// Armor pieces of one set stay together (helm, armor, pants, gloves, boots).
 /// </summary>
 public static class ItemSortOrder
@@ -67,47 +67,59 @@ public static class ItemSortOrder
     }
 
     /// <summary>
-    /// Computes the new slots of the items.
+    /// Computes the new slots of the items. The grid is filled row by row from the top.
     /// First the sorted order is tried; when it doesn't fit (the grid is quite full), the bigger items are placed
     /// first, which fills the grid tighter.
     /// </summary>
     /// <param name="items">The items of the grid.</param>
     /// <param name="sections">The sections of the grid.</param>
+    /// <param name="cheapestFirst">If <c>true</c>, the cheapest items of a category come first; otherwise the most valuable.</param>
     /// <returns>The new slot of each item, or <c>null</c> when no layout was found; then the items should stay where they are.</returns>
-    public static IReadOnlyDictionary<Item, byte>? ComputeLayout(IReadOnlyList<Item> items, IReadOnlyList<GridSection> sections)
+    public static IReadOnlyDictionary<Item, byte>? ComputeLayout(IReadOnlyList<Item> items, IReadOnlyList<GridSection> sections, bool cheapestFirst = false)
     {
         var priceCalculator = new ItemPriceCalculator();
         var keys = items.Select(item => new SortKey(item, GetCategory(item), GetKind(item), GetPrice(priceCalculator, item))).ToList();
 
+        // Armor pieces of a set stay together: the set is ordered by its most valuable piece.
+        var setValues = keys
+            .Where(k => k.Category == Category.Armor)
+            .GroupBy(k => k.Item.Definition!.Number)
+            .ToDictionary(g => g.Key, g => g.Max(k => k.Price));
+        long GroupValue(SortKey k) => k.Category == Category.Armor ? setValues[k.Item.Definition!.Number] : k.Price;
+        int GroupId(SortKey k) => k.Category == Category.Armor ? k.Item.Definition!.Number : k.Kind;
+        var sign = cheapestFirst ? 1 : -1;
+
         var sorted = keys
             .OrderBy(k => k.Category)
+            .ThenBy(k => sign * GroupValue(k))
+            .ThenBy(GroupId)
+            .ThenBy(k => sign * k.Price)
             .ThenBy(k => k.Kind)
-            .ThenByDescending(k => k.Price)
             .ThenBy(k => k.Item.ItemSlot)
             .ToList();
         var biggerFirstInCategory = keys
             .OrderBy(k => k.Category)
             .ThenByDescending(k => k.Area)
             .ThenByDescending(k => k.Height)
+            .ThenBy(k => sign * k.Price)
             .ThenBy(k => k.Kind)
-            .ThenByDescending(k => k.Price)
             .ThenBy(k => k.Item.ItemSlot)
             .ToList();
         var biggerFirst = keys
             .OrderByDescending(k => k.Height)
             .ThenByDescending(k => k.Width)
             .ThenBy(k => k.Category)
+            .ThenBy(k => sign * k.Price)
             .ThenBy(k => k.Kind)
-            .ThenByDescending(k => k.Price)
             .ThenBy(k => k.Item.ItemSlot)
             .ToList();
 
         (List<SortKey> Order, bool ColumnMajor)[] attempts =
         [
-            (sorted, true),
-            (biggerFirstInCategory, true),
-            (biggerFirst, true),
+            (sorted, false),
+            (biggerFirstInCategory, false),
             (biggerFirst, false),
+            (biggerFirst, true),
         ];
 
         foreach (var (order, columnMajor) in attempts)
@@ -115,7 +127,7 @@ public static class ItemSortOrder
             var slots = ItemGridPacker.TryPack(order.Select(k => (k.Width, k.Height)).ToList(), sections, columnMajor);
             if (slots is not null)
             {
-                var result = new Dictionary<Item, byte>(order.Count);
+                var result = new Dictionary<Item, byte>(order.Count, ReferenceEqualityComparer.Instance);
                 for (var i = 0; i < order.Count; i++)
                 {
                     result[order[i].Item] = (byte)slots[i];
