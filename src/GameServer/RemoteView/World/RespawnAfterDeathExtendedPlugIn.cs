@@ -38,7 +38,10 @@ public class RespawnAfterDeathExtendedPlugIn : IRespawnAfterDeathPlugIn
 
         var mapNumber = (byte)this._player.SelectedCharacter.CurrentMap.Number;
         var position = this._player.IsWalking ? this._player.WalkTarget : this._player.Position;
-        var isMaster = this._player.SelectedCharacter.CharacterClass?.IsMasterClass is true;
+
+        // The master experience only counts from the maximum level on, like in PlayerExperience.
+        var isMaster = this._player.SelectedCharacter.CharacterClass?.IsMasterClass is true
+                       && this._player.Attributes[Stats.Level] >= this._player.GameContext.Configuration.MaximumLevel;
 
         await this._player.Connection.SendRespawnAfterDeathExtendedAsync(
                 position.X,
