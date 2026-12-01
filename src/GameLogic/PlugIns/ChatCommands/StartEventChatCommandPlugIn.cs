@@ -44,9 +44,9 @@ public class StartEventChatCommandPlugIn : IChatCommandPlugIn
     ];
 
     /// <summary>
-    /// Gets the lines which describe the available events, for the help command.
+    /// Gets the keys and names of the available events, for the help command.
     /// </summary>
-    public static IEnumerable<string> HelpLines => Events.Select(e => $"{e.Key} - {e.Name}");
+    public static IEnumerable<(string Key, string Name)> EventNames => Events.Select(e => (e.Key, e.Name));
 
     /// <inheritdoc />
     public string Key => Command;
