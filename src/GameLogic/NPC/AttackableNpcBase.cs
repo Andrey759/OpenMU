@@ -441,7 +441,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable
         var shares = MoneyDistribution.CreateShares(amount, experienceShares);
 
         // We don't drop money in Devil Square, etc.
-        var shouldDropMoney = killer.GameContext.Configuration.ShouldDropMoney && killer.CurrentMiniGame is null;
+        // Personal server: in Blood Castle the money drops like on the other maps, so that players see it.
+        var shouldDropMoney = killer.GameContext.Configuration.ShouldDropMoney
+            && (killer.CurrentMiniGame is null || killer.CurrentMiniGame.Definition.Type == MiniGameType.BloodCastle);
         if (!shouldDropMoney)
         {
             if (killer.Party is { } party)
