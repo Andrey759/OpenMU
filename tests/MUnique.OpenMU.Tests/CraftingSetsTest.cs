@@ -14,6 +14,7 @@ using MUnique.OpenMU.GameLogic.Views.NPC;
 /// <summary>
 /// Tests the sets of a mix which allows multiple results, like the fruits of the personal server:
 /// N Jewels of Creation and N Jewels of Chaos give N fruits, each further Jewel of Chaos adds its percentage.
+/// The live fruit mix has a success rate of 100 %, so it always succeeds.
 /// </summary>
 [TestFixture]
 public class CraftingSetsTest
@@ -42,6 +43,27 @@ public class CraftingSetsTest
         var result = new TestHandler(this.CreateFruitSettings()).TryGetRequiredItems(player, out _, out var successRate);
 
         return result == CraftingResult.LackingMixItems ? -1 : successRate;
+    }
+
+    /// <summary>
+    /// Tests that the fruit mix of the personal server (base rate 100 %) always succeeds,
+    /// for one fruit as well as for several sets and further Jewels of Chaos.
+    /// </summary>
+    /// <param name="creations">The number of Jewels of Creation.</param>
+    /// <param name="chaos">The number of Jewels of Chaos.</param>
+    [TestCase(1, 1)]
+    [TestCase(1, 2)]
+    [TestCase(5, 5)]
+    [TestCase(5, 7)]
+    public async ValueTask FruitMixAlwaysSucceedsAsync(int creations, int chaos)
+    {
+        var player = await this.CreatePlayerAsync(creations, chaos).ConfigureAwait(false);
+        var handler = new TestHandler(this.CreateFruitSettings(successPercent: 100));
+
+        var (error, _, successRate, _) = handler.GetRequiredItemsAndPrice(player);
+
+        Assert.That(error, Is.Null);
+        Assert.That(successRate, Is.EqualTo(100));
     }
 
     /// <summary>
@@ -74,9 +96,9 @@ public class CraftingSetsTest
         Assert.That(handler.Price(successRate, items), Is.EqualTo(Money));
     }
 
-    private SimpleCraftingSettings CreateFruitSettings()
+    private SimpleCraftingSettings CreateFruitSettings(byte successPercent = 90)
     {
-        var settings = new Persistence.BasicModel.SimpleCraftingSettings { SuccessPercent = 90, Money = Money, MultipleAllowed = true };
+        var settings = new Persistence.BasicModel.SimpleCraftingSettings { SuccessPercent = successPercent, Money = Money, MultipleAllowed = true };
         settings.RequiredItems.Add(this.CreateRequirement(this._creation, reference: 1, addPercentage: 0));
         settings.RequiredItems.Add(this.CreateRequirement(this._chaos, reference: 0, addPercentage: 10));
         return settings;
