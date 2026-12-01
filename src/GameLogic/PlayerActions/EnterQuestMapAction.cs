@@ -12,6 +12,11 @@ using MUnique.OpenMU.GameLogic.PlayerActions.Quests;
 /// </summary>
 public abstract class EnterQuestMapAction
 {
+    /// <summary>
+    /// The range around the NPC in which the player can enter the map.
+    /// </summary>
+    private const byte NpcRange = 5;
+
     private readonly byte _questGroup;
     private readonly short[] _questNumbers;
 
@@ -42,24 +47,26 @@ public abstract class EnterQuestMapAction
     /// <param name="player">The player.</param>
     public async ValueTask TryEnterQuestMapAsync(Player player)
     {
-        var openedNpc = player.OpenedNpc;
-        if (openedNpc?.Definition?.Number != this._npcNumber)
+        if (!this.IsAtNpc(player))
         {
             player.Logger.LogWarning($"NPC {this._npcNumber} not opened.");
             return;
         }
 
-        var activeQuestNumber = player.GetQuestState(this._questGroup)?.ActiveQuest?.Number;
-        if (activeQuestNumber is null)
+        if (!this.CanEnterWithoutQuest(player))
         {
-            player.Logger.LogWarning("No quest is active.");
-            return;
-        }
+            var activeQuestNumber = player.GetQuestState(this._questGroup)?.ActiveQuest?.Number;
+            if (activeQuestNumber is null)
+            {
+                player.Logger.LogWarning("No quest is active.");
+                return;
+            }
 
-        if (!this._questNumbers.Contains(activeQuestNumber.Value))
-        {
-            player.Logger.LogWarning($"Quest {activeQuestNumber} does not qualify to enter the map.");
-            return;
+            if (!this._questNumbers.Contains(activeQuestNumber.Value))
+            {
+                player.Logger.LogWarning($"Quest {activeQuestNumber} does not qualify to enter the map.");
+                return;
+            }
         }
 
         var targetMap = player.GameContext.Configuration.Maps.FirstOrDefault(m => m.Number == this._targetMapNumber);
@@ -101,5 +108,28 @@ public abstract class EnterQuestMapAction
         {
             await partyPlayer.WarpToAsync(targetGate).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Determines whether the player can enter the map without being in one of the quests, e.g. after finishing them.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if the player can enter the map without an active quest.</returns>
+    protected virtual bool CanEnterWithoutQuest(Player player) => false;
+
+    /// <summary>
+    /// Determines whether the player is at the NPC. The client sends the request to enter without opening the
+    /// dialog of the NPC, so it's enough when the player stands next to it.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if the player opened the NPC or stands next to it.</returns>
+    private bool IsAtNpc(Player player)
+    {
+        if (player.OpenedNpc?.Definition?.Number == this._npcNumber)
+        {
+            return true;
+        }
+
+        return player.CurrentMap?.GetNpcsInRange(player.Position, NpcRange).Any(npc => npc.Definition.Number == this._npcNumber) ?? false;
     }
 }

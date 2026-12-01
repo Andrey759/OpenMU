@@ -331,6 +331,52 @@ public class ContentActivationTests
     }
 
     /// <summary>
+    /// Tests that a quest map is entered when the player stands next to the NPC, without opening its dialog,
+    /// because the client sends the request to enter without it.
+    /// </summary>
+    [Test]
+    public async ValueTask QuestMapIsEnteredNextToTheNpcAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var questMap = AddMap(player.GameContext.Configuration, 1, isActive: true);
+        _ = await player.GameContext.GetMapAsync((ushort)questMap.Number).ConfigureAwait(false);
+        await SpawnNpcNextToPlayerAsync(player, TestEnterQuestMapAction.NpcNumber).ConfigureAwait(false);
+        Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(new List<DataModel.Entities.CharacterQuestState>
+        {
+            new Persistence.BasicModel.CharacterQuestState { Group = TestEnterQuestMapAction.QuestGroup, ActiveQuest = new QuestDefinition { Number = TestEnterQuestMapAction.QuestNumber } },
+        });
+        player.Money = 1000;
+
+        await new TestEnterQuestMapAction(questMap.Number).TryEnterQuestMapAsync(player).ConfigureAwait(false);
+
+        Assert.That(player.Money, Is.EqualTo(900), "The fee is charged before the warp.");
+    }
+
+    /// <summary>
+    /// Tests that the barracks of balgass are entered after the quest for the third class, without an active quest.
+    /// </summary>
+    /// <param name="isMasterClass">If set to <c>true</c>, the character finished the quest for the third class.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask BarracksAreEnteredAfterThirdClassQuestAsync(bool isMasterClass)
+    {
+        const short barracksMapNumber = 41;
+        const short werewolfNpcNumber = 407;
+        const int fee = 3_000_000;
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var barracks = AddMap(player.GameContext.Configuration, barracksMapNumber, isActive: true);
+        _ = await player.GameContext.GetMapAsync((ushort)barracks.Number).ConfigureAwait(false);
+        player.OpenedNpc = new NonPlayerCharacter(null!, new MonsterDefinition { Number = werewolfNpcNumber }, null!);
+        player.SelectedCharacter!.CharacterClass!.IsMasterClass = isMasterClass;
+        Mock.Get(player.SelectedCharacter).Setup(c => c.QuestStates).Returns(new List<DataModel.Entities.CharacterQuestState>());
+        player.Money = fee;
+
+        await new EnterBarracksOfBalgassAction().TryEnterQuestMapAsync(player).ConfigureAwait(false);
+
+        Assert.That(player.Money, Is.EqualTo(isMasterClass ? 0 : fee));
+    }
+
+    /// <summary>
     /// Tests that a warp to an inactive map is refused, even though an instance of the map still exists.
     /// </summary>
     [Test]
@@ -395,6 +441,20 @@ public class ContentActivationTests
 
         configuration.Maps.Add(map);
         return map;
+    }
+
+    private static async ValueTask SpawnNpcNextToPlayerAsync(Player player, short npcNumber)
+    {
+        var map = player.CurrentMap!;
+        var mapInitializer = new MapInitializer(player.GameContext.Configuration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null)
+        {
+            PlugInManager = player.GameContext.PlugInManager,
+            PathFinderPool = player.GameContext.PathFinderPool,
+        };
+        var npcDefinition = new MonsterDefinition { Id = Guid.NewGuid(), Number = npcNumber, ObjectKind = NpcObjectKind.PassiveNpc };
+        var npc = await mapInitializer.InitializeSpawnAsync(0, map, CreateSpawnArea(map.Definition, npcDefinition)).ConfigureAwait(false);
+        Assert.That(npc, Is.Not.Null);
+        player.Position = new Point(101, 100);
     }
 
     private static MonsterSpawnArea CreateSpawnArea(GameMapDefinition mapDefinition, DataModel.Configuration.MonsterDefinition monsterDefinition)

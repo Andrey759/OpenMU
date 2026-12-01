@@ -28,4 +28,11 @@ public class EnterBarracksOfBalgassAction : EnterQuestMapAction
             IntoTheDarknessZoneQuestNumber)
     {
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Personal server: the barracks stay open after the quest for the third class (which makes the character
+    /// a master class), so that the Flame of Condor for the third wings can still be found there.
+    /// </remarks>
+    protected override bool CanEnterWithoutQuest(Player player) => player.SelectedCharacter?.CharacterClass?.IsMasterClass is true;
 }
