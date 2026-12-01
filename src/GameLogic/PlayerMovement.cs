@@ -296,6 +296,62 @@ internal sealed class PlayerMovement : IDisposable
         this._walker.Dispose();
     }
 
+    /// <summary>
+    /// Determines whether the target can be reached from the start over walkable tiles (including
+    /// diagonal steps) within the given number of steps.
+    /// </summary>
+    /// <param name="walkMap">The walk map of the terrain.</param>
+    /// <param name="start">The start.</param>
+    /// <param name="target">The target.</param>
+    /// <param name="maxSteps">The maximum number of steps.</param>
+    /// <returns><c>true</c> if the target is reachable; otherwise, <c>false</c>.</returns>
+    internal static bool IsReachable(bool[,] walkMap, Point start, Point target, int maxSteps)
+    {
+        if (start == target)
+        {
+            return true;
+        }
+
+        var width = walkMap.GetLength(0);
+        var height = walkMap.GetLength(1);
+        var visited = new HashSet<Point> { start };
+        var current = new List<Point> { start };
+        for (var step = 0; step < maxSteps && current.Count > 0; step++)
+        {
+            var next = new List<Point>();
+            foreach (var point in current)
+            {
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    for (var dy = -1; dy <= 1; dy++)
+                    {
+                        var x = point.X + dx;
+                        var y = point.Y + dy;
+                        if (x < 0 || y < 0 || x >= width || y >= height || !walkMap[x, y])
+                        {
+                            continue;
+                        }
+
+                        var neighbor = new Point((byte)x, (byte)y);
+                        if (neighbor == target)
+                        {
+                            return true;
+                        }
+
+                        if (visited.Add(neighbor))
+                        {
+                            next.Add(neighbor);
+                        }
+                    }
+                }
+            }
+
+            current = next;
+        }
+
+        return false;
+    }
+
     private static int GetWalkableStepCount(GameMapTerrain terrain, ReadOnlySpan<WalkingStep> steps)
     {
         for (var index = 0; index < steps.Length; index++)
@@ -524,6 +580,17 @@ internal sealed class PlayerMovement : IDisposable
         {
             this._player.Logger.LogWarning(
                 "Client reported a walk position on blocked terrain ({0}); keeping the server position at {1}.",
+                clientPosition,
+                this._player.Position);
+            return false;
+        }
+
+        // Personal server: a walkable position close by can still be behind a wall or a closed gate
+        // (e.g. in Blood Castle), so it has to be reachable over walkable terrain, too.
+        if (!isOnCurrentWalk && !IsReachable(currentMap.Terrain.WalkMap, this._player.Position, clientPosition, (int)Math.Ceiling(maxOffset) + 1))
+        {
+            this._player.Logger.LogWarning(
+                "Client reported a walk position {0} which can't be reached from the server position {1} over walkable terrain; keeping the server position.",
                 clientPosition,
                 this._player.Position);
             return false;
