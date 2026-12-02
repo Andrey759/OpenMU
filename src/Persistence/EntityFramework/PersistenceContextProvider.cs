@@ -118,6 +118,34 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
         }
     }
 
+    /// <summary>
+    /// Determines whether the database exists, like <see cref="DatabaseExistsAsync"/>, but doesn't take a failed
+    /// connection for a missing database: a database server which is still starting up, not reachable or refuses
+    /// the login can't tell whether the database exists.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>
+    /// <c>true</c>, if the database exists with its schema; <c>false</c>, if the database server says that the
+    /// database doesn't exist, or it has no schema yet; <c>null</c>, if the database server can't be asked.
+    /// </returns>
+    public async Task<bool?> TryGetDatabaseExistsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var installationContext = new EntityDataContext();
+            return (await installationContext.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
+        }
+        catch (Exception ex) when (FindPostgresException(ex)?.SqlState == PostgresErrorCodes.InvalidCatalogName)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            this._loggerFactory.CreateLogger<PersistenceContextProvider>().LogWarning(ex, "The database server can't tell whether the database exists: {message}", ex.Message);
+            return null;
+        }
+    }
+
     /// <inheritdoc />
     public async Task<bool> CanConnectToDatabaseAsync(CancellationToken cancellationToken = default)
     {
@@ -271,5 +299,24 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
 
         var repositoryProvider = new NonCachingRepositoryProvider(this._loggerFactory, null, this._changeListener, this.RepositoryProvider.ContextStack);
         return new EntityFrameworkContext(dbContext, this._loggerFactory, repositoryProvider, true, this._changeListener);
+    }
+
+    /// <summary>
+    /// Finds the error of the database server in an exception, which entity framework may wrap, e.g. into the
+    /// exception of its execution strategy.
+    /// </summary>
+    /// <param name="exception">The exception.</param>
+    /// <returns>The error of the database server, if there is one.</returns>
+    internal static PostgresException? FindPostgresException(Exception? exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException postgresException)
+            {
+                return postgresException;
+            }
+        }
+
+        return null;
     }
 }

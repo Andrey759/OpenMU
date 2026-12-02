@@ -736,7 +736,7 @@ internal sealed class Program : IDisposable
     private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)
     {
         var contextProvider = new PersistenceContextProvider(loggerFactory, changeListener);
-        if (reinit || !await contextProvider.DatabaseExistsAsync().ConfigureAwait(false))
+        if (reinit || !await this.WaitForDatabaseExistsAsync(contextProvider).ConfigureAwait(false))
         {
             // The database can be provisioned externally (e.g. by a Kubernetes operator,
             // infrastructure-as-code, or a managed cloud database), where the connecting role is
@@ -784,6 +784,34 @@ internal sealed class Program : IDisposable
 
         await this.ApplyMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory).ConfigureAwait(false);
         return contextProvider;
+    }
+
+    /// <summary>
+    /// Determines whether the database exists. A database server which can't tell it yet (e.g. it's still starting
+    /// up after an unclean shutdown) isn't taken for a missing database, because a missing database is dropped and
+    /// initialized again: it's asked again for a while, and the start is cancelled if it doesn't answer.
+    /// </summary>
+    /// <param name="contextProvider">The context provider.</param>
+    /// <returns><c>true</c>, if the database exists; <c>false</c>, if the database server says it doesn't.</returns>
+    private async Task<bool> WaitForDatabaseExistsAsync(PersistenceContextProvider contextProvider)
+    {
+        const int maximumAttempts = 90;
+        var retryDelay = TimeSpan.FromSeconds(2);
+        for (var attempt = 1; ; attempt++)
+        {
+            if (await contextProvider.TryGetDatabaseExistsAsync().ConfigureAwait(false) is { } exists)
+            {
+                return exists;
+            }
+
+            if (attempt >= maximumAttempts)
+            {
+                throw new StartupCancelledException("The database server didn't answer whether the database exists, so it isn't initialized again. Check the database server and start again.");
+            }
+
+            this._logger.Warning("The database server isn't ready yet (attempt {attempt} of {maximumAttempts}), asking again in {delay} seconds.", attempt, maximumAttempts, retryDelay.TotalSeconds);
+            await Task.Delay(retryDelay).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
