@@ -841,6 +841,8 @@ internal sealed class BasicModelConverter
         target.InventoryExtensions = source.InventoryExtensions;
         target.KeyConfiguration = source.KeyConfiguration;
         target.MuHelperConfiguration = source.MuHelperConfiguration;
+        target.AutoPickupEnabled = source.AutoPickupEnabled;
+        target.AutoPickupFilter = source.AutoPickupFilter;
         target.StoreName = source.StoreName;
         target.IsStoreOpened = source.IsStoreOpened;
         if (source.Attributes is { } attributesItems)

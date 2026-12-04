@@ -6601,4 +6601,16 @@
   <data name="VaultTab_Items_Description" xml:space="preserve">
     <value>The items of the tab.</value>
   </data>
+  <data name="Character_AutoPickupEnabled_Caption" xml:space="preserve">
+    <value>Auto Pickup Enabled</value>
+  </data>
+  <data name="Character_AutoPickupEnabled_Description" xml:space="preserve">
+    <value>Whether the server picks up the drops of the monsters which this character killed (chat command '/pick').</value>
+  </data>
+  <data name="Character_AutoPickupFilter_Caption" xml:space="preserve">
+    <value>Auto Pickup Filter</value>
+  </data>
+  <data name="Character_AutoPickupFilter_Description" xml:space="preserve">
+    <value>The rules of the auto pickup, separated by '|', e.g. "zen | jewel | box | exc my". Empty means the default rules.</value>
+  </data>
 </root>

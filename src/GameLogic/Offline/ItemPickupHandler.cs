@@ -22,13 +22,9 @@ public sealed class ItemPickupHandler
     private const int MaximumWalksPerDrop = 3;
 
     /// <summary>
-    /// How long a drop is ignored after it could not be picked up or reached.
+    /// The jewels which the MU Helper picks up with its jewel option; also the word 'jewel' of the auto pickup ('/pick').
     /// </summary>
-    private static readonly TimeSpan IgnoreDuration = TimeSpan.FromSeconds(30);
-
-    private static readonly PickupItemAction PickupAction = new();
-
-    private static readonly HashSet<ItemIdentifier> Jewels =
+    internal static readonly HashSet<ItemIdentifier> Jewels =
     [
         ItemConstants.JewelOfChaos,
         ItemConstants.JewelOfBless,
@@ -41,6 +37,13 @@ public sealed class ItemPickupHandler
         ItemConstants.LowerRefineStone,
         ItemConstants.HigherRefineStone,
     ];
+
+    /// <summary>
+    /// How long a drop is ignored after it could not be picked up or reached.
+    /// </summary>
+    private static readonly TimeSpan IgnoreDuration = TimeSpan.FromSeconds(30);
+
+    private static readonly PickupItemAction PickupAction = new();
 
     private readonly OfflinePlayer _player;
     private readonly IMuHelperSettings? _config;

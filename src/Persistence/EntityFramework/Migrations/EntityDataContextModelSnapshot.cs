@@ -1060,6 +1060,12 @@ namespace MUnique.OpenMU.Persistence.EntityFramework.Migrations
                     b.Property<Guid?>("AccountId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("AutoPickupEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("AutoPickupFilter")
+                        .HasColumnType("text");
+
                     b.Property<Guid>("CharacterClassId")
                         .HasColumnType("uuid");
 

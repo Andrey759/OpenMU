@@ -51,6 +51,7 @@ public class HelpCommand : IChatCommandPlugIn
         ("/move", true, "Teleport to a place, e.g. '/move losttower7'."),
         ("/event", true, "Start an event now with 1 minute to enter, e.g. '/event bc'."),
         ("/sort", true, "Sort the inventory. '/sort vault': the open vault tab, 'cheap': cheapest first."),
+        ("/pick", false, "Auto pickup on/off. '/help pick' shows the rules."),
         ("/add", true, "Add stat points, e.g. '/add str 100'."),
         ("/addstr", true, "Add points to strength, e.g. '/addstr 100'."),
         ("/addagi", true, "Add points to agility, e.g. '/addagi 100'."),
@@ -266,6 +267,11 @@ public class HelpCommand : IChatCommandPlugIn
         if (info.Command.Equals("/event", StringComparison.OrdinalIgnoreCase))
         {
             return FormatCommandDetails(description, FormatEvents(StartEventChatCommandPlugIn.EventNames), ", ");
+        }
+
+        if (info.Command.Equals("/pick", StringComparison.OrdinalIgnoreCase))
+        {
+            return PickChatCommandPlugIn.HelpMessages;
         }
 
         return FormatCommandDetails(description, FormatParameterValues(info), "; ");

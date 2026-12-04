@@ -40,10 +40,10 @@ public class PickupItemAction
             case DroppedMoney droppedMoney:
                 if (!await TryPickupMoneyAsync(player, droppedMoney).ConfigureAwait(false))
                 {
-                    var inRange = CanPickup(player, droppedMoney);
+                    var inRange = CanPickup(player, droppedMoney, MaximumPickupDistance);
                     var moneyLimitReached = inRange && MoneyDistribution.IsInventoryMoneyLimitReached(player, droppedMoney.Amount);
                     var refusalReason = !inRange
-                        ? GetDistanceOrDeathReason(player)
+                        ? GetDistanceOrDeathReason(player, MaximumPickupDistance)
                         : moneyLimitReached
                             ? $"inventory money limit reached ({player.Money} of {player.GameContext?.Configuration?.MaximumInventoryMoney})"
                             : "nobody could take the money (no eligible party member)";
@@ -57,18 +57,10 @@ public class PickupItemAction
                 break;
             case DroppedItem droppedItem:
                 {
-                    var (success, stackTarget) = await TryPickupItemAsync(player, droppedItem).ConfigureAwait(false);
+                    var (success, stackTarget) = await TryPickupItemAsync(player, droppedItem, MaximumPickupDistance, false).ConfigureAwait(false);
                     if (success)
                     {
-                        if (stackTarget != null)
-                        {
-                            await player.InvokeViewPlugInAsync<IItemPickUpFailedPlugIn>(p => p.ItemPickUpFailedAsync(ItemPickFailReason.ItemStacked)).ConfigureAwait(false);
-                            await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(stackTarget, false)).ConfigureAwait(false);
-                        }
-                        else
-                        {
-                            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(droppedItem.Item)).ConfigureAwait(false);
-                        }
+                        await NotifyItemPickedUpAsync(player, droppedItem, stackTarget).ConfigureAwait(false);
                     }
                     else
                     {
@@ -82,6 +74,46 @@ public class PickupItemAction
                 player.Logger.Log(GetLogLevel(player), "Pickup refused: {Player} at {Map} ({Position}) requested drop {DropId}, which doesn't exist (anymore).", player, player.CurrentMap?.Definition.Name, player.Position, dropId);
                 await player.InvokeViewPlugInAsync<IItemPickUpFailedPlugIn>(p => p.ItemPickUpFailedAsync(ItemPickFailReason.General)).ConfigureAwait(false);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Picks up a drop for the auto pickup of the server (chat command '/pick'), without a request of the client.
+    /// </summary>
+    /// <remarks>
+    /// The server is the only source of truth: the client gets the same packets as for its own pick up
+    /// (the drop disappears from the ground, the item or the new amount of money appears in the inventory),
+    /// so it can't get out of sync. A failure is silent, the drop just stays on the ground; the player
+    /// didn't ask for this particular drop, so a message for each one would only spam the chat.
+    /// The drop is passed as object and not as id, because ids of drops are reused: another drop
+    /// with the same id may lie on the map by now, or on the map the player went to in the mean time.
+    /// </remarks>
+    /// <param name="player">The player.</param>
+    /// <param name="drop">The drop, a <see cref="DroppedItem"/> or <see cref="DroppedMoney"/>.</param>
+    /// <param name="maximumDistance">The maximum distance between the player and the drop.</param>
+    /// <returns><c>True</c>, if the player picked up the drop; Otherwise, <c>false</c>.</returns>
+    internal async ValueTask<bool> AutoPickupAsync(Player player, ILocateable drop, int maximumDistance)
+    {
+        if (!ReferenceEquals(player.CurrentMap?.GetDrop(drop.Id), drop))
+        {
+            return false;
+        }
+
+        switch (drop)
+        {
+            case DroppedMoney droppedMoney:
+                return CanPickup(player, droppedMoney, maximumDistance)
+                       && await droppedMoney.TryPickUpByAsync(player).ConfigureAwait(false);
+            case DroppedItem droppedItem:
+                var (success, stackTarget) = await TryPickupItemAsync(player, droppedItem, maximumDistance, true).ConfigureAwait(false);
+                if (success)
+                {
+                    await NotifyItemPickedUpAsync(player, droppedItem, stackTarget).ConfigureAwait(false);
+                }
+
+                return success;
+            default:
+                return false;
         }
     }
 
@@ -114,14 +146,31 @@ public class PickupItemAction
         }
     }
 
-    private static async ValueTask<(bool Success, Item? StackTarget)> RejectAsync(Player player, DroppedItem droppedItem, string messageKey)
+    private static async ValueTask<(bool Success, Item? StackTarget)> RejectAsync(Player player, DroppedItem droppedItem, string messageKey, bool quiet)
     {
-        LogRefusal(player, droppedItem, messageKey);
-        await player.ShowLocalizedBlueMessageAsync(messageKey).ConfigureAwait(false);
+        LogRefusal(player, droppedItem, messageKey, quiet);
+        if (!quiet)
+        {
+            await player.ShowLocalizedBlueMessageAsync(messageKey).ConfigureAwait(false);
+        }
+
         return (false, null);
     }
 
-    private static bool CanPickup(Player player, ILocateable droppedLocateable)
+    private static async ValueTask NotifyItemPickedUpAsync(Player player, DroppedItem droppedItem, Item? stackTarget)
+    {
+        if (stackTarget != null)
+        {
+            await player.InvokeViewPlugInAsync<IItemPickUpFailedPlugIn>(p => p.ItemPickUpFailedAsync(ItemPickFailReason.ItemStacked)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IItemDurabilityChangedPlugIn>(p => p.ItemDurabilityChangedAsync(stackTarget, false)).ConfigureAwait(false);
+        }
+        else
+        {
+            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(droppedItem.Item)).ConfigureAwait(false);
+        }
+    }
+
+    private static bool CanPickup(Player player, ILocateable droppedLocateable, int maximumDistance)
     {
         if (!player.IsAlive)
         {
@@ -129,7 +178,7 @@ public class PickupItemAction
         }
 
         var dist = (int)player.GetDistanceTo(droppedLocateable);
-        if (dist > MaximumPickupDistance)
+        if (dist > maximumDistance)
         {
             return false;
         }
@@ -142,10 +191,14 @@ public class PickupItemAction
     /// only place where the actual reason can be seen - e.g. when the position of the player on the
     /// server differs from the one the client shows.
     /// </summary>
-    private static void LogRefusal(Player player, ILocateable drop, string reason)
+    /// <param name="player">The player.</param>
+    /// <param name="drop">The drop.</param>
+    /// <param name="reason">The reason.</param>
+    /// <param name="quiet">If set to <c>true</c>, the refusal of an auto pickup is only logged for debugging.</param>
+    private static void LogRefusal(Player player, ILocateable drop, string reason, bool quiet = false)
     {
         player.Logger.Log(
-            GetLogLevel(player),
+            quiet ? LogLevel.Debug : GetLogLevel(player),
             "Pickup refused: {Player} at {Map} ({Position}) could not pick up {Drop}, distance {Distance}: {Reason}",
             player,
             player.CurrentMap?.Definition.Name,
@@ -155,9 +208,9 @@ public class PickupItemAction
             reason);
     }
 
-    private static string GetDistanceOrDeathReason(Player player)
+    private static string GetDistanceOrDeathReason(Player player, int maximumDistance)
     {
-        return player.IsAlive ? $"too far away (maximum {MaximumPickupDistance})" : "player is dead";
+        return player.IsAlive ? $"too far away (maximum {maximumDistance})" : "player is dead";
     }
 
     private static bool IsLimitReached(Player player, ItemDefinition? itemDefinition)
@@ -190,16 +243,22 @@ public class PickupItemAction
             .Any(r => r.Item == item.Definition && (r.DropItemGroup?.ItemLevel is null || r.DropItemGroup.ItemLevel == item.Level));
     }
 
-    private static async ValueTask<(bool Success, Item? StackTarget)> TryPickupItemAsync(Player player, DroppedItem droppedItem)
+    private static async ValueTask<(bool Success, Item? StackTarget)> TryPickupItemAsync(Player player, DroppedItem droppedItem, int maximumDistance, bool quiet)
     {
-        if (!CanPickup(player, droppedItem))
+        if (!CanPickup(player, droppedItem, maximumDistance))
         {
-            LogRefusal(player, droppedItem, GetDistanceOrDeathReason(player));
+            LogRefusal(player, droppedItem, GetDistanceOrDeathReason(player, maximumDistance), quiet);
             return (false, null);
         }
 
         if (IsLimitReached(player, droppedItem.Item.Definition))
         {
+            if (quiet)
+            {
+                LogRefusal(player, droppedItem, nameof(PlayerMessage.PickupLimitReached), quiet);
+                return (false, null);
+            }
+
             var itemName = string.Empty;
             using (CultureHelper.SetTemporaryCulture(player.Culture))
             {
@@ -208,7 +267,7 @@ public class PickupItemAction
                     : droppedItem.Item.Definition?.Name.ToString();
             }
 
-            LogRefusal(player, droppedItem, nameof(PlayerMessage.PickupLimitReached));
+            LogRefusal(player, droppedItem, nameof(PlayerMessage.PickupLimitReached), quiet);
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PickupLimitReached), itemName).ConfigureAwait(false);
             return (false, null);
         }
@@ -216,25 +275,25 @@ public class PickupItemAction
         var slot = player.Inventory?.CheckInvSpace(droppedItem.Item);
         if (slot < InventoryConstants.EquippableSlotsCount)
         {
-            LogRefusal(player, droppedItem, "no free inventory space");
+            LogRefusal(player, droppedItem, "no free inventory space", quiet);
             return (false, null);
         }
 
         if (droppedItem.Item.Definition?.IsQuestItem == true
             && !PlayerHasActiveQuestForItem(player, droppedItem.Item))
         {
-            return await RejectAsync(player, droppedItem, nameof(PlayerMessage.ItemDoesNotBelongToYou)).ConfigureAwait(false);
+            return await RejectAsync(player, droppedItem, nameof(PlayerMessage.ItemDoesNotBelongToYou), quiet).ConfigureAwait(false);
         }
 
         if (droppedItem.Item.Definition?.IsBoundToCharacter == true
             && !droppedItem.IsPlayerAnOwner(player))
         {
-            return await RejectAsync(player, droppedItem, nameof(PlayerMessage.ItemDoesNotBelongToYou)).ConfigureAwait(false);
+            return await RejectAsync(player, droppedItem, nameof(PlayerMessage.ItemDoesNotBelongToYou), quiet).ConfigureAwait(false);
         }
 
         if (!droppedItem.IsPlayerAnOwner(player) && droppedItem.IsOwnerPickupPriorityActive)
         {
-            return await RejectAsync(player, droppedItem, nameof(PlayerMessage.ItemDoesNotBelongToYou)).ConfigureAwait(false);
+            return await RejectAsync(player, droppedItem, nameof(PlayerMessage.ItemDoesNotBelongToYou), quiet).ConfigureAwait(false);
         }
 
         var result = await droppedItem.TryPickUpByAsync(player).ConfigureAwait(false);
@@ -244,7 +303,7 @@ public class PickupItemAction
         }
         else
         {
-            LogRefusal(player, droppedItem, result.StackTarget is null ? "already picked up, not an owner yet or no free inventory space" : "could not be stacked");
+            LogRefusal(player, droppedItem, result.StackTarget is null ? "already picked up, not an owner yet or no free inventory space" : "could not be stacked", quiet);
         }
 
         return result;
@@ -252,6 +311,6 @@ public class PickupItemAction
 
     private static async ValueTask<bool> TryPickupMoneyAsync(Player player, DroppedMoney droppedMoney)
     {
-        return CanPickup(player, droppedMoney) && await droppedMoney.TryPickUpByAsync(player).ConfigureAwait(false);
+        return CanPickup(player, droppedMoney, MaximumPickupDistance) && await droppedMoney.TryPickUpByAsync(player).ConfigureAwait(false);
     }
 }

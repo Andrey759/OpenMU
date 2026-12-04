@@ -215,6 +215,18 @@ public class Character
     public byte[]? MuHelperConfiguration { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the server picks up the drops of the monsters
+    /// which this character killed (chat command '/pick').
+    /// </summary>
+    public bool AutoPickupEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets the rules of the auto pickup, separated by '|', e.g. "zen | jewel | box | exc my".
+    /// <c>null</c> means the default rules.
+    /// </summary>
+    public string? AutoPickupFilter { get; set; }
+
+    /// <summary>
     /// Gets or sets the name of the personal store.
     /// </summary>
     public string? StoreName { get; set; }
