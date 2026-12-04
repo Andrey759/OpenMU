@@ -69,7 +69,7 @@ public class SellItemToNpcAction
 
     private async ValueTask<bool> SellItemAsync(Player player, Item item)
     {
-        var sellingPrice = (int)this._itemPriceCalculator.CalculateSellingPrice(item, item.Durability());
+        var sellingPrice = (int)this._itemPriceCalculator.CalculateMerchantSellingPrice(item, item.Durability());
         player.Logger.LogDebug("Calculated selling price {0} for item {1}", sellingPrice, item);
         if (!player.TryAddMoney(sellingPrice))
         {

@@ -18,7 +18,19 @@ using MUnique.OpenMU.GameLogic.Attributes;
 /// </remarks>
 public class ItemPriceCalculator
 {
+    /// <summary>
+    /// The divisor of the buying price for the price which a merchant pays for an item on the personal server: half
+    /// of the buying price. It's not configuration, because the client calculates and shows the same price on its
+    /// own (<c>SourceItemValue.ItemValue</c> of the personal client), so both have to change together.
+    /// </summary>
+    internal const int MerchantSellingPriceDivisor = 2;
+
     private const long MaximumPrice = 3_000_000_000;
+
+    /// <summary>
+    /// The divisor of the buying price for the selling price of the original game: a third.
+    /// </summary>
+    private const int OriginalSellingPriceDivisor = 3;
     private const float DestroyedPetPenalty = 2.0f;
     private const float DestroyedItemPenalty = 1.4f;
 
@@ -50,17 +62,31 @@ public class ItemPriceCalculator
     public long CalculateSellingPrice(Item item) => this.CalculateSellingPrice(item, item.GetMaximumDurabilityOfOnePiece());
 
     /// <summary>
+    /// Calculates the selling price of the item of the original game: a third of the buying price, minus a durability factor.
+    /// </summary>
+    /// <remarks>
+    /// Personal server: a merchant pays more, see <see cref="CalculateMerchantSellingPrice"/>. This price is still the
+    /// value of the item for other purposes, e.g. the success rate of the Fenrir crafting.
+    /// </remarks>
+    /// <param name="item">The item.</param>
+    /// <param name="durability">The current durability of the <paramref name="item"/>.</param>
+    /// <returns>The selling price.</returns>
+    public long CalculateSellingPrice(Item item, byte durability) => this.CalculateSellingPrice(item, durability, OriginalSellingPriceDivisor);
+
+    /// <summary>
     /// Calculates the selling price of the item, which the player gets if he is selling an item to a merchant.
-    /// It's usually a third of the buying price, minus a durability factor.
+    /// On the personal server it's half of the buying price, minus the same durability factor as in the original game.
     /// </summary>
     /// <param name="item">The item.</param>
     /// <param name="durability">The current durability of the <paramref name="item"/>.</param>
     /// <returns>The selling price.</returns>
-    public long CalculateSellingPrice(Item item, byte durability)
+    public long CalculateMerchantSellingPrice(Item item, byte durability) => this.CalculateSellingPrice(item, durability, MerchantSellingPriceDivisor);
+
+    private long CalculateSellingPrice(Item item, byte durability, int divisor)
     {
         item.ThrowNotInitializedProperty(item.Definition is null, nameof(item.Definition));
 
-        var sellingPrice = CalculateBuyingPrice(item) / 3;
+        var sellingPrice = CalculateBuyingPrice(item) / divisor;
         if (item.Definition.PriceDefinition?.SellingPriceRounding == ItemPriceRounding.Tens)
         {
             return sellingPrice / 10 * 10;
