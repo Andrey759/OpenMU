@@ -4,8 +4,10 @@
 
 namespace MUnique.OpenMU.GameLogic;
 
+using MUnique.OpenMU.AttributeSystem;
 using MUnique.OpenMU.DataModel.Configuration.Items;
 using MUnique.OpenMU.GameLogic.Attributes;
+using MUnique.OpenMU.GameLogic.Bots;
 using Nito.AsyncEx;
 
 /// <summary>
@@ -30,6 +32,48 @@ public class DefaultDropGenerator : IDropGenerator
     private const byte DefaultMaxItemOptionLevelDrop = 3;
     private const byte MinItemOptionLevelDrop = 1;
     private const byte MaxItemOptionLevelDrop = 4;
+
+    /// <summary>
+    /// Excellent options from the most to the least useful, by the attribute they increase. Damage comes first, then
+    /// the attack speed; for armor the damage decrease and health. Attributes of other option sets are ranked last.
+    /// </summary>
+    private static readonly AttributeDefinition[] DefaultExcellentOptionOrder =
+    [
+        Stats.ExcellentDamageChance,
+        Stats.PhysicalBaseDmgIncrease,
+        Stats.WizardryBaseDmgIncrease,
+        Stats.PhysicalBaseDmg,
+        Stats.WizardryBaseDmg,
+        Stats.AttackSpeedAny,
+        Stats.HealthAfterMonsterKillMultiplier,
+        Stats.ManaAfterMonsterKillMultiplier,
+        Stats.ArmorDamageDecrease,
+        Stats.MaximumHealth,
+        Stats.DefenseRatePvm,
+        Stats.DamageReflection,
+        Stats.MaximumMana,
+    ];
+
+    /// <summary>
+    /// The order for the classes which live on their mana (Dark Wizard, Summoner): the mana options come before the
+    /// health recovery, the defense rate and the reflection.
+    /// </summary>
+    private static readonly AttributeDefinition[] CasterExcellentOptionOrder =
+    [
+        Stats.ExcellentDamageChance,
+        Stats.PhysicalBaseDmgIncrease,
+        Stats.WizardryBaseDmgIncrease,
+        Stats.PhysicalBaseDmg,
+        Stats.WizardryBaseDmg,
+        Stats.AttackSpeedAny,
+        Stats.ManaAfterMonsterKillMultiplier,
+        Stats.HealthAfterMonsterKillMultiplier,
+        Stats.ArmorDamageDecrease,
+        Stats.MaximumHealth,
+        Stats.MaximumMana,
+        Stats.DefenseRatePvm,
+        Stats.DamageReflection,
+    ];
 
     /// <summary>
     /// A re-usable list of drop item groups.
@@ -185,8 +229,9 @@ public class DefaultDropGenerator : IDropGenerator
     /// <param name="monsterLevel">The monster level, if it's a monster drop.</param>
     /// <param name="possibleItems">The possible items, if the drop is from an item box (e.g. box of kundun).</param>
     /// <param name="dropGroup">The drop group, which may override the chance and the maximum number of excellent options.</param>
+    /// <param name="character">The character for which the item drops, if known; its class decides which excellent options are the most useful.</param>
     /// <returns>A random excellent item.</returns>
-    protected Item? GenerateRandomExcellentItem(int monsterLevel = 0, ICollection<ItemDefinition>? possibleItems = null, DropItemGroup? dropGroup = null)
+    protected Item? GenerateRandomExcellentItem(int monsterLevel = 0, ICollection<ItemDefinition>? possibleItems = null, DropItemGroup? dropGroup = null, Character? character = null)
     {
         if (monsterLevel < this._excellentItemDropLevelDelta && possibleItems is null)
         {
@@ -205,7 +250,7 @@ public class DefaultDropGenerator : IDropGenerator
 
         item.HasSkill = item.CanHaveSkill(); // every excellent item got skill
 
-        this.AddRandomExcOptions(item, dropGroup);
+        this.AddRandomExcOptions(item, dropGroup, character);
         item.Durability = item.GetMaximumDurabilityOfOnePiece();
         return item;
     }
@@ -320,6 +365,19 @@ public class DefaultDropGenerator : IDropGenerator
         return group.ItemType == SpecialItemType.Money ? group.Chance : group.Chance * itemDropRate;
     }
 
+    private static bool IsCasterClass(Character? character)
+    {
+        return character?.CharacterClass?.Number is
+            BotClassNumbers.DarkWizardNumber or BotClassNumbers.SoulMasterNumber or BotClassNumbers.GrandMasterNumber or
+            BotClassNumbers.SummonerNumber or BotClassNumbers.BloodySummonerNumber or BotClassNumbers.DimensionMasterNumber;
+    }
+
+    private static int GetExcellentOptionRank(IncreasableItemOption option, AttributeDefinition[] optionOrder)
+    {
+        var index = Array.IndexOf(optionOrder, option.PowerUpDefinition?.TargetAttribute);
+        return index < 0 ? optionOrder.Length : index;
+    }
+
     private (IList<Item>? Items, uint Money) GenerateDrops(MonsterDefinition monster, int gainedExperience, double itemDropRate, Character character)
     {
         uint money = 0;
@@ -408,7 +466,7 @@ public class DefaultDropGenerator : IDropGenerator
         var item = selectedGroup.ItemType switch
         {
             SpecialItemType.Ancient => this.GenerateRandomAncient(possibleItems, character),
-            SpecialItemType.Excellent => this.GenerateRandomExcellentItem(possibleItems: FilterForCharacter(possibleItems, character), dropGroup: selectedGroup),
+            SpecialItemType.Excellent => this.GenerateRandomExcellentItem(possibleItems: FilterForCharacter(possibleItems, character), dropGroup: selectedGroup, character: character),
             _ => this.GenerateRandomItem(FilterForCharacter(possibleItems, character)),
         };
 
@@ -518,7 +576,7 @@ public class DefaultDropGenerator : IDropGenerator
         }
     }
 
-    private void AddRandomExcOptions(Item item, DropItemGroup? dropGroup)
+    private void AddRandomExcOptions(Item item, DropItemGroup? dropGroup, Character? character)
     {
         var excellentOptions = item.Definition!.PossibleItemOptions.FirstOrDefault(
             o => o.PossibleOptions.Any(p => object.Equals(p.OptionType, ItemOptionTypes.Excellent)));
@@ -533,41 +591,24 @@ public class DefaultDropGenerator : IDropGenerator
         var maximumOptions = Math.Max(0, dropGroup?.ExcellentOptionsMaximumOptionsPerItem ?? excellentOptions.MaximumOptionsPerItem);
         var addChance = dropGroup?.ExcellentOptionsAddChance ?? excellentOptions.AddChance;
 
+        // Only the number of options is random: this server gives the most useful ones for the class, so two items
+        // of the same drop source are equally good. The "increase zen drop rate" option is never given.
+        var optionOrder = IsCasterClass(character) ? CasterExcellentOptionOrder : DefaultExcellentOptionOrder;
+        var remainingOptions = new Queue<IncreasableItemOption>(excellentOptions.PossibleOptions
+            .Where(possibleOption => possibleOption.PowerUpDefinition?.TargetAttribute != Stats.MoneyAmountRate)
+            .Where(possibleOption => item.ItemOptions.All(link => !object.Equals(link.ItemOption, possibleOption)))
+            .OrderBy(possibleOption => GetExcellentOptionRank(possibleOption, optionOrder))
+            .ThenBy(possibleOption => possibleOption.Number));
+
         var existingOptionCount = item.ItemOptions.Count(o => object.Equals(o.ItemOption?.OptionType, ItemOptionTypes.Excellent));
 
-        for (int i = existingOptionCount; i < maximumOptions; i++)
+        // The drop group may allow more options than the item definition provides, so it stops when there is nothing left.
+        for (int i = existingOptionCount; i < maximumOptions && remainingOptions.Count > 0; i++)
         {
-            // The drop group may allow more options than the item definition provides. Add each option
-            // only once and stop when there is nothing left, instead of searching forever.
-            // The "increase zen drop rate" option is the weakest one, so this server never rolls it.
-            var remainingOptions = excellentOptions.PossibleOptions
-                .Where(possibleOption => possibleOption.PowerUpDefinition?.TargetAttribute != Stats.MoneyAmountRate)
-                .Where(possibleOption => item.ItemOptions.All(link => !object.Equals(link.ItemOption, possibleOption)))
-                .ToList();
-            if (remainingOptions.Count == 0)
+            // The first option is always added without a chance
+            if (i == 0 || this._randomizer.NextRandomBool(addChance))
             {
-                break;
-            }
-
-            if (i == 0)
-            {
-                // The first option is always added without a chance
-                var newOption = remainingOptions.SelectRandom(this._randomizer);
-                if (newOption is not null)
-                {
-                    item.ItemOptions.Add(new ItemOptionLink { ItemOption = newOption });
-                }
-
-                continue;
-            }
-
-            if (this._randomizer.NextRandomBool(addChance))
-            {
-                var newOption = remainingOptions.SelectRandom(this._randomizer);
-                if (newOption is not null)
-                {
-                    item.ItemOptions.Add(new ItemOptionLink { ItemOption = newOption });
-                }
+                item.ItemOptions.Add(new ItemOptionLink { ItemOption = remainingOptions.Dequeue() });
             }
         }
     }

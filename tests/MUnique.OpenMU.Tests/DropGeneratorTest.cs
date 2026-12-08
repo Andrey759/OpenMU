@@ -11,6 +11,7 @@ using MUnique.OpenMU.DataModel.Configuration.Items;
 using MUnique.OpenMU.DataModel.Entities;
 using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.GameLogic.Attributes;
+using MUnique.OpenMU.GameLogic.Bots;
 using BasicModel = MUnique.OpenMU.Persistence.BasicModel;
 
 /// <summary>
@@ -414,6 +415,54 @@ public class DropGeneratorTest
     }
 
     /// <summary>
+    /// Tests that an excellent weapon gets the most useful options in a fixed order, regardless of the randomizer.
+    /// </summary>
+    [Test]
+    public void TestExcellentDropGivesMostUsefulAttackOptions()
+    {
+        var item = this.GenerateBoxItemWithExcellentAttributes(
+            4,
+            BotClassNumbers.SoulMasterNumber,
+            Stats.ManaAfterMonsterKillMultiplier,
+            Stats.HealthAfterMonsterKillMultiplier,
+            Stats.AttackSpeedAny,
+            Stats.WizardryBaseDmgIncrease,
+            Stats.WizardryBaseDmg,
+            Stats.ExcellentDamageChance);
+
+        Assert.That(
+            GetExcellentAttributes(item),
+            Is.EquivalentTo(new[] { Stats.ExcellentDamageChance, Stats.WizardryBaseDmgIncrease, Stats.WizardryBaseDmg, Stats.AttackSpeedAny }));
+    }
+
+    /// <summary>
+    /// Tests that excellent armor of a mana-dependent class gets the maximum mana option before the defense rate and
+    /// the reflection, while other classes get it last. The zen option is never given.
+    /// </summary>
+    /// <param name="classNumber">The number of the character class.</param>
+    /// <param name="expectsMana">If set to <c>true</c>, the maximum mana option is expected.</param>
+    [TestCase(BotClassNumbers.SoulMasterNumber, true)]
+    [TestCase(BotClassNumbers.SummonerNumber, true)]
+    [TestCase(BotClassNumbers.BladeKnightNumber, false)]
+    public void TestExcellentDropGivesMostUsefulDefenseOptionsForClass(byte classNumber, bool expectsMana)
+    {
+        var item = this.GenerateBoxItemWithExcellentAttributes(
+            4,
+            classNumber,
+            Stats.MoneyAmountRate,
+            Stats.DefenseRatePvm,
+            Stats.DamageReflection,
+            Stats.ArmorDamageDecrease,
+            Stats.MaximumMana,
+            Stats.MaximumHealth);
+
+        var expected = expectsMana
+            ? new[] { Stats.ArmorDamageDecrease, Stats.MaximumHealth, Stats.MaximumMana, Stats.DefenseRatePvm }
+            : new[] { Stats.ArmorDamageDecrease, Stats.MaximumHealth, Stats.DefenseRatePvm, Stats.DamageReflection };
+        Assert.That(GetExcellentAttributes(item), Is.EquivalentTo(expected));
+    }
+
+    /// <summary>
     /// Tests that an item box only selects items which are qualified for the opening character.
     /// </summary>
     [Test]
@@ -487,6 +536,42 @@ public class DropGeneratorTest
         randomizer.Setup(r => r.NextDouble()).Returns(0);
         randomizer.Setup(r => r.NextRandomBool(It.IsAny<double>())).Returns(true);
         return randomizer.Object;
+    }
+
+    private static IEnumerable<AttributeDefinition?> GetExcellentAttributes(Item? item)
+    {
+        Assert.That(item, Is.Not.Null);
+        return item!.ItemOptions
+            .Where(o => object.Equals(o.ItemOption?.OptionType, ItemOptionTypes.Excellent))
+            .Select(o => o.ItemOption!.PowerUpDefinition?.TargetAttribute)
+            .ToList();
+    }
+
+    private Item? GenerateBoxItemWithExcellentAttributes(int optionCount, byte classNumber, params AttributeDefinition[] attributes)
+    {
+        var excellentOptions = new BasicModel.ItemOptionDefinition { MaximumOptionsPerItem = 2 };
+        for (int i = 0; i < attributes.Length; i++)
+        {
+            excellentOptions.PossibleOptions.Add(new BasicModel.IncreasableItemOption
+            {
+                Id = Guid.NewGuid(),
+                Number = i + 1,
+                OptionType = ItemOptionTypes.Excellent,
+                PowerUpDefinition = new BasicModel.PowerUpDefinition { TargetAttribute = attributes[i] },
+            });
+        }
+
+        var itemDefinition = this.CreateExcellentCapableItemDefinition(0, 0, 0);
+        Mock.Get(itemDefinition).Setup(d => d.PossibleItemOptions).Returns(new List<ItemOptionDefinition> { excellentOptions });
+
+        var box = this.CreateExcellentDropGroup(itemDefinition);
+        box.ExcellentOptionsMaximumOptionsPerItem = optionCount;
+        box.ExcellentOptionsAddChance = 1f;
+        var character = new BasicModel.Character { CharacterClass = new BasicModel.CharacterClass { Number = classNumber } };
+
+        // The increasing randomizer would pick a different option each time, if the options were chosen randomly.
+        var generator = new DefaultDropGenerator(this.GetGameConfig(), this.GetRandomizerWithIncreasingInts());
+        return generator.GenerateItemDrop(box, character);
     }
 
     private static void AssertExcellentWithoutSockets(Item? item, ItemDefinition expectedDefinition)
