@@ -82,10 +82,15 @@ internal static class QuestStateExtensions
     /// </summary>
     /// <param name="player">The player.</param>
     /// <returns>The next legacy quest of the currently opened NPC.</returns>
+    /// <remarks>
+    /// A quest which needs a higher character level is still the next one: the client shows its level requirement.
+    /// Without it, e.g. at Devin after "Evidence of Strength" below level 400, there was no next quest, the dialog was
+    /// sent for quest 0 and the client showed Sevina's "Scroll of Emperor" quest. Starting the quest still checks the level.
+    /// </remarks>
     public static QuestDefinition? GetNextLegacyQuest(this Player player)
     {
         var legacyQuestState = player.GetQuestState(QuestConstants.LegacyQuestGroup);
-        return player.GetAvailableQuestsOfOpenedNpc()
+        return player.GetAvailableQuestsOfOpenedNpc(includeAboveCharacterLevel: true)
             .OrderBy(quest => quest.Number)
             .FirstOrDefault(quest => quest.Number > (legacyQuestState?.LastFinishedQuest?.Number ?? -1));
     }

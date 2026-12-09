@@ -56,13 +56,15 @@ public static class PlayerQuestExtensions
     /// Gets the available quests of the currently opened NPC depending on the players character class.
     /// </summary>
     /// <param name="player">The player.</param>
+    /// <param name="includeAboveCharacterLevel">If set to <c>true</c>, quests which need a higher character level than the
+    /// current one are included, too.</param>
     /// <returns>The available quests of the currently opened NPC depending on the players character class.</returns>
-    public static IEnumerable<QuestDefinition> GetAvailableQuestsOfOpenedNpc(this Player player)
+    public static IEnumerable<QuestDefinition> GetAvailableQuestsOfOpenedNpc(this Player player, bool includeAboveCharacterLevel = false)
     {
         return player.OpenedNpc?.Definition.Quests
                    .Where(q => q.QualifiedCharacter is null
                                || Equals(q.QualifiedCharacter, player.SelectedCharacter?.CharacterClass))
-                   .Where(q => q.MinimumCharacterLevel <= player.Level
+                   .Where(q => (includeAboveCharacterLevel || q.MinimumCharacterLevel <= player.Level)
                                && (q.MaximumCharacterLevel == default || q.MaximumCharacterLevel >= player.Level))
                    .Where(q => !q.EvolvesIntoInactiveClass(player))
                ?? Enumerable.Empty<QuestDefinition>();
