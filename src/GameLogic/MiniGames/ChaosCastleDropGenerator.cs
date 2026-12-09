@@ -18,7 +18,7 @@ public class ChaosCastleDropGenerator : IDropGenerator
     private static readonly IImmutableList<(int Blesses, int Souls)> MonsterJewelDropsPerLevel = new List<(int Blesses, int Souls)>
     {
         new(0, 0), // Dummy
-        new(0, 2), // Chaos Castle 1
+        new(1, 1), // Chaos Castle 1 (personal server: was 0 + 2, Soul dropped too often compared to Bless)
         new(1, 1), // Chaos Castle 2
         new(1, 2), // Chaos Castle 3
         new(1, 2), // Chaos Castle 4
