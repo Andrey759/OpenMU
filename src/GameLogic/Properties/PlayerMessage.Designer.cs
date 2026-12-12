@@ -3020,6 +3020,15 @@ namespace MUnique.OpenMU.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to You can warp to {0} only during its quest..
+        /// </summary>
+        public static string WarpOnlyDuringQuestOfMap {
+            get {
+                return ResourceManager.GetString("WarpOnlyDuringQuestOfMap", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to [World] {0}: {1}.
         /// </summary>
         public static string WorldChatMessage {

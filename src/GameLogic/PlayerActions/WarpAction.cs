@@ -17,6 +17,16 @@ using MUnique.OpenMU.Interfaces;
 public class WarpAction
 {
     /// <summary>
+    /// The maps which are entered through an NPC during a quest. Their warps (personal server: Barracks of Balgass
+    /// and Balgass Refuge in the warp list) let only those players in, which the NPC would let in.
+    /// </summary>
+    private static readonly EnterQuestMapAction[] QuestMaps =
+    [
+        new EnterBarracksOfBalgassAction(),
+        new EnterBalgassRefugeeAction(),
+    ];
+
+    /// <summary>
     /// Warps the player.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -26,6 +36,15 @@ public class WarpAction
         if (!warpInfo.IsWarpable && player.SelectedCharacter?.CharacterStatus != CharacterStatus.GameMaster)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.WarpOnlyForGameMasters)).ConfigureAwait(false);
+            return;
+        }
+
+        if (player.SelectedCharacter?.CharacterStatus != CharacterStatus.GameMaster
+            && warpInfo.Gate?.Map is { } targetMap
+            && QuestMaps.FirstOrDefault(q => q.TargetMapNumber == targetMap.Number) is { } questMap
+            && !questMap.MayEnter(player))
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.WarpOnlyDuringQuestOfMap), targetMap.Name.GetTranslation(player.Culture)).ConfigureAwait(false);
             return;
         }
 

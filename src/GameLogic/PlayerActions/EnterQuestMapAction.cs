@@ -42,6 +42,40 @@ public abstract class EnterQuestMapAction
     }
 
     /// <summary>
+    /// Gets the number of the map which this action enters.
+    /// </summary>
+    public short TargetMapNumber => this._targetMapNumber;
+
+    /// <summary>
+    /// Determines whether the player may be on the map: during one of its quests, or when
+    /// <see cref="CanEnterWithoutQuest"/> allows it. A warp to the map checks the same.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if the player may enter the map.</returns>
+    public bool MayEnter(Player player)
+    {
+        if (this.CanEnterWithoutQuest(player))
+        {
+            return true;
+        }
+
+        var activeQuestNumber = player.GetQuestState(this._questGroup)?.ActiveQuest?.Number;
+        if (activeQuestNumber is null)
+        {
+            player.Logger.LogWarning("No quest is active.");
+            return false;
+        }
+
+        if (!this._questNumbers.Contains(activeQuestNumber.Value))
+        {
+            player.Logger.LogWarning($"Quest {activeQuestNumber} does not qualify to enter the map.");
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Tries the enter quest map.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -53,20 +87,9 @@ public abstract class EnterQuestMapAction
             return;
         }
 
-        if (!this.CanEnterWithoutQuest(player))
+        if (!this.MayEnter(player))
         {
-            var activeQuestNumber = player.GetQuestState(this._questGroup)?.ActiveQuest?.Number;
-            if (activeQuestNumber is null)
-            {
-                player.Logger.LogWarning("No quest is active.");
-                return;
-            }
-
-            if (!this._questNumbers.Contains(activeQuestNumber.Value))
-            {
-                player.Logger.LogWarning($"Quest {activeQuestNumber} does not qualify to enter the map.");
-                return;
-            }
+            return;
         }
 
         var targetMap = player.GameContext.Configuration.Maps.FirstOrDefault(m => m.Number == this._targetMapNumber);

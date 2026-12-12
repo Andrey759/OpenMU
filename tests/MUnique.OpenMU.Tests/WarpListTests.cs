@@ -178,6 +178,30 @@ public class WarpListTests
     }
 
     /// <summary>
+    /// Tests that the warp to the barracks of balgass lets in only those players which the entrance NPC lets in:
+    /// without the quest, a character which isn't a master class is refused with a message, and the costs aren't paid.
+    /// </summary>
+    /// <param name="isMasterClass">If set to <c>true</c>, the character finished the quest for the third class.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task WarpToBarracksNeedsQuestOrThirdClassAsync(bool isMasterClass)
+    {
+        const short barracksMapNumber = 41;
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.SelectedCharacter!.CharacterClass!.IsMasterClass = isMasterClass;
+        Mock.Get(player.SelectedCharacter).Setup(c => c.QuestStates).Returns(new List<DataModel.Entities.CharacterQuestState>());
+        player.Money = 100;
+        var warp = CreateWarp(131, "Barracks of Balgass", barracksMapNumber, 1, 0);
+
+        await new WarpAction().WarpToAsync(player, warp).ConfigureAwait(false);
+
+        var message = player.GetLocalizedMessage(nameof(PlayerMessage.WarpOnlyDuringQuestOfMap), warp.Gate!.Map!.Name.GetTranslation(player.Culture));
+        var view = Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!);
+        view.Verify(v => v.ShowMessageAsync(message, MessageType.BlueNormal), isMasterClass ? Times.Never() : Times.Once());
+        Assert.That(player.Money, Is.EqualTo(100));
+    }
+
+    /// <summary>
     /// Tests that the warp list is shown when the character entered the game, and not when the player
     /// gets back into the world after a map change.
     /// </summary>
