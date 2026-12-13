@@ -113,6 +113,28 @@ public class AutoPickupRuleTest
     }
 
     /// <summary>
+    /// Tests that 'quest' matches the items which a quest requires, but not the wearable ones of random quests.
+    /// </summary>
+    [Test]
+    public void QuestMatchesQuestItemsOnly()
+    {
+        var scroll = CreateItem(14, 23, "Scroll of Emperor");
+        var sword = CreateItem(0, 16, "Sword of Destruction");
+        sword.Definition!.ItemSlot = new ItemSlotType();
+        var monster = new MUnique.OpenMU.Persistence.BasicModel.MonsterDefinition();
+        var quest = new MUnique.OpenMU.Persistence.BasicModel.QuestDefinition();
+        quest.RequiredItems.Add(new MUnique.OpenMU.Persistence.BasicModel.QuestItemRequirement { Item = scroll.Definition });
+        quest.RequiredItems.Add(new MUnique.OpenMU.Persistence.BasicModel.QuestItemRequirement { Item = sword.Definition });
+        monster.Quests.Add(quest);
+        this._player.GameContext.Configuration.Monsters.Add(monster);
+
+        Assert.That(Parse("quest").Matches(this._player, this.Drop(scroll)), Is.True);
+        Assert.That(Parse("quest").Matches(this._player, this.Drop(sword)), Is.False);
+        Assert.That(Parse("quest").Matches(this._player, this.Drop(CreateItem(14, 13, "Jewel of Bless"))), Is.False);
+        Assert.That(Parse("\"Flame of Condor\"").Matches(this._player, this.Drop(CreateItem(13, 52, "Flame of Condor"))), Is.True);
+    }
+
+    /// <summary>
     /// Tests that an item matches a rule only if it has all of its words.
     /// </summary>
     [Test]

@@ -6,6 +6,8 @@ namespace MUnique.OpenMU.GameLogic.PlugIns.AutoPickup;
 
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using MUnique.OpenMU.DataModel.Configuration;
 using MUnique.OpenMU.DataModel.Configuration.Items;
 using MUnique.OpenMU.GameLogic.Offline;
 
@@ -16,7 +18,7 @@ using MUnique.OpenMU.GameLogic.Offline;
 /// </summary>
 /// <remarks>
 /// The words are kept short, because they are typed into the chat window of the game:
-/// zen, all, jewel, box, weapon, shield, armor, wings, jewelry, pet, exc, exc1-6, anc, luck,
+/// zen, all, jewel, box, quest, weapon, shield, armor, wings, jewelry, pet, exc, exc1-6, anc, luck,
 /// skill, my, +0 to +15 (minimum item level), opt1 to opt28 (minimum value of the regular option,
 /// as the client shows it: 4 per option level) and a part of the item name in quotes.
 /// </remarks>
@@ -58,6 +60,11 @@ public sealed class AutoPickupRule
     private const int MaximumItemLevel = 15;
 
     private const int MaximumOptionValue = 28;
+
+    /// <summary>
+    /// The quest items of a game configuration, see <see cref="IsQuestItem"/>.
+    /// </summary>
+    private static readonly ConditionalWeakTable<GameConfiguration, HashSet<ItemDefinition>> QuestItems = new();
 
     private readonly List<Func<Player, Item, bool>> _conditions;
 
@@ -124,6 +131,9 @@ public sealed class AutoPickupRule
                     break;
                 case "box":
                     conditions.Add((_, item) => item.Definition?.Group == BoxGroup && GetName(item).Contains("Box", StringComparison.OrdinalIgnoreCase));
+                    break;
+                case "quest":
+                    conditions.Add(IsQuestItem);
                     break;
                 case "weapon":
                     conditions.Add((_, item) => item.Definition?.Group <= LastWeaponGroup);
@@ -305,6 +315,28 @@ public sealed class AutoPickupRule
     private static string GetName(Item item)
     {
         return item.Definition?.Name.GetTranslation(CultureInfo.InvariantCulture) ?? string.Empty;
+    }
+
+    /// <summary>
+    /// Determines whether the item is a quest item: one which a quest of any class requires (Scroll of Emperor, Broken
+    /// Sword, Tear of Elf, Soul Shard of Wizard, Eye of Abyssal, Flame of Death Beam Knight, …) and which can't be worn.
+    /// Weapons and pets which some random quests require are regular items, so they don't count.
+    /// </summary>
+    private static bool IsQuestItem(Player player, Item item)
+    {
+        if (item.Definition is not { ItemSlot: null } definition)
+        {
+            return false;
+        }
+
+        var questItems = QuestItems.GetValue(player.GameContext.Configuration, configuration =>
+            configuration.Monsters
+                .SelectMany(monster => monster.Quests)
+                .SelectMany(quest => quest.RequiredItems)
+                .Select(requirement => requirement.Item)
+                .OfType<ItemDefinition>()
+                .ToHashSet());
+        return questItems.Contains(definition);
     }
 
     private static bool FitsSlot(Item item, byte slot)

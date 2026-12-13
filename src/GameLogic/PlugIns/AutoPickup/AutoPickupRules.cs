@@ -17,7 +17,7 @@ public sealed class AutoPickupRules
     /// <summary>
     /// The rules of a character which never changed them.
     /// </summary>
-    public const string DefaultText = "zen | jewel | box";
+    public const string DefaultText = "zen | jewel | box | quest | \"Flame of Condor\"";
 
     /// <summary>
     /// The maximum number of rules, so that the list fits into a few chat messages.

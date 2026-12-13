@@ -30,8 +30,8 @@ public class PickChatCommandPlugIn : IChatCommandPlugIn
     internal static IReadOnlyList<string> HelpMessages { get; } =
     [
         "/pick - auto pickup on/off. The server picks up what your kills drop nearby, if it matches one of your rules.",
-        "/pick list - your rules, add <words> - new rule, del <n> - remove rule n, reset - zen | jewel | box.",
-        "Words, a drop needs all of a rule: zen all jewel box weapon shield armor wings jewelry pet exc exc2 anc luck skill my(class) +7(level) opt12(option) \"name\"",
+        "/pick list - your rules, add <words> - new rule, del <n> - remove rule n, reset - zen | jewel | box | quest | \"Flame of Condor\".",
+        "Words, a drop needs all of a rule: zen all jewel box quest weapon shield armor wings jewelry pet exc exc2 anc luck skill my(class) +7(level) opt12(option) \"name\"",
         "Example: /pick add zen | jewel | anc | exc2 my | wings luck | \"Legendary\" +9 opt12",
     ];
 
