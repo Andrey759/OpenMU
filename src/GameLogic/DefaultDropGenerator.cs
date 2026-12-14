@@ -278,8 +278,25 @@ public class DefaultDropGenerator : IDropGenerator
         item.HasSkill = item.CanHaveSkill(); // every ancient item got skill
 
         this.ApplyRandomAncientOption(item);
+        this.ApplyMaximumRandomOptions(item);
         item.Durability = item.GetMaximumDurabilityOfOnePiece();
         return item;
+    }
+
+    /// <summary>
+    /// Gets the highest level of an option, e.g. 4 (+16) for the additional damage or defense option.
+    /// </summary>
+    /// <param name="option">The option.</param>
+    /// <returns>The highest level; 0 for an option without levels, like luck.</returns>
+    private static int GetMaximumOptionLevel(IncreasableItemOption option)
+    {
+        if (option.LevelDependentOptions.Count == 0)
+        {
+            return 0;
+        }
+
+        // Level 1 of the base damage and defense options has no entry of its own.
+        return Math.Max(1, option.LevelDependentOptions.Max(o => o.Level));
     }
 
     private static byte GetItemLevelByMonsterLevel(ItemDefinition itemDefinition, int monsterLevel)
@@ -551,6 +568,40 @@ public class DefaultDropGenerator : IDropGenerator
         this.ApplyRandomOptions(item);
 
         return item;
+    }
+
+    /// <summary>
+    /// Personal server: an ancient item gets every random option it can have, like luck and the additional option,
+    /// each at its highest level, so two ancient items of the same kind are equally good.
+    /// </summary>
+    /// <param name="item">The ancient item.</param>
+    private void ApplyMaximumRandomOptions(Item item)
+    {
+        foreach (var option in item.Definition!.PossibleItemOptions.Where(o =>
+            o.AddsRandomly &&
+            !o.PossibleOptions.Any(po => object.Equals(po.OptionType, ItemOptionTypes.Excellent))))
+        {
+            var links = item.ItemOptions.Where(link => option.PossibleOptions.Contains(link.ItemOption!)).ToList();
+            while (links.Count < option.MaximumOptionsPerItem)
+            {
+                var newOption = option.PossibleOptions
+                    .Where(possibleOption => item.ItemOptions.All(link => link.ItemOption != possibleOption))
+                    .SelectRandom(this._randomizer);
+                if (newOption is null)
+                {
+                    break;
+                }
+
+                var newLink = new ItemOptionLink { ItemOption = newOption };
+                item.ItemOptions.Add(newLink);
+                links.Add(newLink);
+            }
+
+            foreach (var link in links)
+            {
+                link.Level = GetMaximumOptionLevel(link.ItemOption!);
+            }
+        }
     }
 
     private void ApplyRandomAncientOption(Item item)

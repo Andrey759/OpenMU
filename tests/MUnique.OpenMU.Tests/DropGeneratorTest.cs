@@ -276,6 +276,59 @@ public class DropGeneratorTest
     }
 
     /// <summary>
+    /// Tests that an ancient item always gets luck and the additional option at its highest level,
+    /// even when the randomizer would add neither of them.
+    /// </summary>
+    [Test]
+    public void TestAncientItemGetsMaximumOptions()
+    {
+        var luck = new BasicModel.IncreasableItemOption { Id = Guid.NewGuid(), OptionType = ItemOptionTypes.Luck };
+        var luckDefinition = new BasicModel.ItemOptionDefinition { AddsRandomly = true, AddChance = 0.25f, MaximumOptionsPerItem = 1 };
+        luckDefinition.PossibleOptions.Add(luck);
+
+        var defense = new BasicModel.IncreasableItemOption { Id = Guid.NewGuid(), OptionType = ItemOptionTypes.Option };
+        for (var level = 2; level <= 4; level++)
+        {
+            defense.LevelDependentOptions.Add(new BasicModel.ItemOptionOfLevel { Level = level });
+        }
+
+        var defenseDefinition = new BasicModel.ItemOptionDefinition { AddsRandomly = true, AddChance = 0.25f, MaximumOptionsPerItem = 1 };
+        defenseDefinition.PossibleOptions.Add(defense);
+
+        var ancientOptions = new BasicModel.ItemOptionDefinition();
+        ancientOptions.PossibleOptions.Add(new BasicModel.IncreasableItemOption { Id = Guid.NewGuid(), OptionType = ItemOptionTypes.AncientOption });
+
+        var itemDefinition = this.CreateItemDefinition(8, 1, 40);
+        itemDefinition.DropsFromMonsters = true;
+        itemDefinition.PossibleItemOptions.Add(luckDefinition);
+        itemDefinition.PossibleItemOptions.Add(defenseDefinition);
+
+        var itemOfSet = new Mock<ItemOfItemSet>();
+        itemOfSet.SetupAllProperties();
+        itemOfSet.Object.ItemDefinition = itemDefinition;
+        var ancientSet = new Mock<ItemSetGroup>();
+        ancientSet.SetupAllProperties();
+        ancientSet.Object.Options = ancientOptions;
+        ancientSet.Setup(s => s.Items).Returns(new List<ItemOfItemSet> { itemOfSet.Object });
+        itemDefinition.PossibleItemSetGroups.Add(ancientSet.Object);
+
+        var dropGroup = new Mock<DropItemGroup>();
+        dropGroup.SetupAllProperties();
+        dropGroup.Object.Chance = 1.0;
+        dropGroup.Object.ItemType = SpecialItemType.Ancient;
+        dropGroup.Setup(g => g.PossibleItems).Returns(new List<ItemDefinition>());
+
+        // Every random chance of this randomizer fails, so the random options add nothing.
+        var generator = new DefaultDropGenerator(this.GetGameConfig(itemDefinition), new Mock<IRandomizer>().Object);
+        var item = generator.GenerateItemDrop(dropGroup.Object);
+
+        Assert.That(item, Is.Not.Null);
+        Assert.That(item!.ItemSetGroups, Has.Count.EqualTo(1));
+        Assert.That(item.ItemOptions.Select(link => link.ItemOption), Is.EquivalentTo(new IncreasableItemOption[] { luck, defense }));
+        Assert.That(item.ItemOptions.Single(link => link.ItemOption == defense).Level, Is.EqualTo(4));
+    }
+
+    /// <summary>
     /// Tests that an excellent item box (e.g. a box of kundun) with socket items and normal items
     /// never selects a socket item.
     /// </summary>
