@@ -31,8 +31,8 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     private static readonly TimeSpan CountdownMessageDuration = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// The interval in which the entering phase checks its end, which can be moved earlier
-    /// by <see cref="TryShortenEntrance"/>.
+    /// The interval in which the entering phase checks its end, which can be moved
+    /// by <see cref="TryMoveStart"/>.
     /// </summary>
     private static readonly TimeSpan EnterEndCheckInterval = TimeSpan.FromSeconds(1);
 
@@ -55,6 +55,7 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     private readonly TimeSpan _enterDuration;
 
     private long _enterEndsAtUtcTicks;
+    private int _enterEndMoved;
 
     private int _gameLoopStarted;
 
@@ -128,9 +129,14 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// <summary>
     /// Gets the UTC time when the entering phase ends. It's derived from the creation
     /// time and the configured <see cref="MiniGameDefinition.EnterDuration"/> and is used
-    /// for the entrance announcements. <see cref="TryShortenEntrance"/> can move it earlier.
+    /// for the entrance announcements. <see cref="TryMoveStart"/> can move it.
     /// </summary>
     public DateTime EnterEndsAtUtc => new(Interlocked.Read(ref this._enterEndsAtUtcTicks), DateTimeKind.Utc);
+
+    /// <summary>
+    /// Gets the UTC time when the game starts: the end of the entering phase plus the countdown.
+    /// </summary>
+    public DateTime StartsAtUtc => this.EnterEndsAtUtc.Add(this.CountdownDuration);
 
     /// <summary>
     /// Gets the map on which the game takes place.
@@ -269,20 +275,24 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     }
 
     /// <summary>
-    /// Shortens the entering phase, so that the entrance closes after the specified time at the latest,
-    /// e.g. when a player starts an event with '/event' while its scheduled entrance is still open for longer.
-    /// A shorter remaining entering time isn't extended.
+    /// Moves the end of the open entrance, so that the game starts at the specified time after its countdown,
+    /// e.g. when a player starts an event with '/event'. The entrance may get shorter or longer.
     /// </summary>
-    /// <param name="maximumRemaining">The maximum remaining time until the entrance closes.</param>
-    /// <returns><c>true</c>, if the entering phase has been shortened; otherwise, <c>false</c>.</returns>
-    public bool TryShortenEntrance(TimeSpan maximumRemaining)
+    /// <param name="startsAtUtc">The UTC time when the game should start.</param>
+    /// <param name="minimumEnterDuration">The minimum time from now until the entrance closes, so that players can still enter.</param>
+    /// <returns><c>true</c>, if the entrance is open and has been moved; otherwise, <c>false</c>.</returns>
+    public bool TryMoveStart(DateTime startsAtUtc, TimeSpan minimumEnterDuration)
     {
         if (this.State != MiniGameState.Open)
         {
             return false;
         }
 
-        return this.TryMoveEnterEndEarlier(DateTime.UtcNow.Add(maximumRemaining));
+        Interlocked.Exchange(ref this._enterEndMoved, 1);
+        var enterEndsAtUtc = startsAtUtc.Subtract(this.CountdownDuration);
+        var earliest = DateTime.UtcNow.Add(minimumEnterDuration);
+        Interlocked.Exchange(ref this._enterEndsAtUtcTicks, (enterEndsAtUtc < earliest ? earliest : enterEndsAtUtc).Ticks);
+        return true;
     }
 
     /// <summary>
@@ -818,7 +828,12 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
             var exitDuration = this.Definition.ExitDuration.Subtract(CountdownMessageDuration).AtLeast(CountdownMessageDuration);
 
             this.Logger.LogDebug("{context}: Waiting for entering players for {enterDuration}", this, enterDuration);
-            this.TryMoveEnterEndEarlier(DateTime.UtcNow.Add(enterDuration));
+            if (Volatile.Read(ref this._enterEndMoved) == 0)
+            {
+                // A start which was moved before, e.g. by '/event', is kept.
+                this.TryMoveEnterEndEarlier(DateTime.UtcNow.Add(enterDuration));
+            }
+
             await this.WaitForEnterEndAsync(cancellationToken).ConfigureAwait(false);
 
             await this.CloseEntranceAsync().ConfigureAwait(false);

@@ -307,11 +307,12 @@ public class MiniGameStartPlugInTests
     }
 
     /// <summary>
-    /// Tests that an open entrance can be shortened, e.g. by '/event' during a scheduled run,
-    /// and closes then at the new time, but isn't extended.
+    /// Tests that the start of an open game can be moved, e.g. by '/event' during a scheduled run:
+    /// the entrance gets longer or shorter, so that the game starts after its countdown at the given time,
+    /// and closes then at the new time.
     /// </summary>
     [Test]
-    public async Task ShortenedEntranceClosesEarlyAsync()
+    public async Task MovedStartMovesEntranceAsync()
     {
         var definition = this.CreateDefinition(TimeSpan.FromMinutes(2));
         var (fakeContext, manager, _) = this.CreateAnnouncingContext(definition);
@@ -321,9 +322,18 @@ public class MiniGameStartPlugInTests
 
         await this._plugIn.StartForTestAsync(state).ConfigureAwait(false);
         Assert.That(game.State, Is.EqualTo(MiniGameState.Open));
+        var countdown = game.StartsAtUtc - game.EnterEndsAtUtc;
+        Assert.That(countdown, Is.GreaterThan(TimeSpan.Zero));
 
-        Assert.That(game.TryShortenEntrance(TimeSpan.FromMinutes(5)), Is.False, "A shorter entrance must not be extended.");
-        Assert.That(game.TryShortenEntrance(TimeSpan.FromMilliseconds(300)), Is.True);
+        var later = DateTime.UtcNow.AddMinutes(5);
+        Assert.That(game.TryMoveStart(later, TimeSpan.Zero), Is.True);
+        Assert.That(game.StartsAtUtc, Is.EqualTo(later), "The entrance can be extended.");
+        Assert.That(game.EnterEndsAtUtc, Is.EqualTo(later - countdown));
+
+        Assert.That(game.TryMoveStart(DateTime.UtcNow, TimeSpan.FromSeconds(20)), Is.True);
+        Assert.That(game.EnterEndsAtUtc, Is.GreaterThan(DateTime.UtcNow.AddSeconds(19)), "The entrance stays open for the minimum duration.");
+
+        Assert.That(game.TryMoveStart(DateTime.UtcNow.Add(countdown).AddMilliseconds(300), TimeSpan.Zero), Is.True);
         Assert.That(game.EnterEndsAtUtc, Is.LessThan(DateTime.UtcNow.AddSeconds(1)));
 
         var deadline = DateTime.UtcNow.AddSeconds(10);
@@ -333,7 +343,7 @@ public class MiniGameStartPlugInTests
         }
 
         Assert.That(game.State, Is.Not.EqualTo(MiniGameState.Open));
-        Assert.That(game.TryShortenEntrance(TimeSpan.Zero), Is.False, "A closed entrance can't be shortened.");
+        Assert.That(game.TryMoveStart(DateTime.UtcNow.AddMinutes(1), TimeSpan.Zero), Is.False, "A closed entrance can't be moved.");
     }
 
     /// <summary>

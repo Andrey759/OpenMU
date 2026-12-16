@@ -14,22 +14,35 @@ using MUnique.OpenMU.PlugIns;
 
 /// <summary>
 /// A chat command which lets a player start a scheduled event right now, e.g. '/event bc'.
-/// Mini games open their entrance for one minute only, so the player can start it while
-/// standing next to the entrance NPC. An entrance which is already open for longer closes in one minute, too.
+/// Mini games start one minute after the command: their entrance stays open for the time before
+/// the countdown, so the player can start it while standing next to the entrance NPC. An entrance
+/// which is already open is moved as well, no matter if it would close earlier or later.
 /// Invasions and the happy hour start immediately.
 /// </summary>
 [Guid("3E0C2B7A-5D41-4F8E-9A63-2C7B1E4D8F10")]
 [PlugIn]
-[Display(Name = "Start event chat command", Description = "Starts a scheduled event now, e.g. '/event bc'. Mini games get a one minute entrance.")]
+[Display(Name = "Start event chat command", Description = "Starts a scheduled event now, e.g. '/event bc'. Mini games start in one minute.")]
 [ChatCommandHelp(Command, typeof(Arguments), CharacterStatus.Normal)]
 public class StartEventChatCommandPlugIn : IChatCommandPlugIn
 {
     /// <summary>
-    /// The entering duration of a mini game which is started by this command.
+    /// The time from the command until a mini game starts, i.e. after its entrance closed and its countdown passed.
     /// </summary>
-    public static readonly TimeSpan EnterDuration = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan StartDelay = TimeSpan.FromMinutes(1);
 
     private const string Command = "/event";
+
+    /// <summary>
+    /// The minimum time to enter a mini game after the command, for games with a long countdown.
+    /// </summary>
+    private static readonly TimeSpan MinimumEnterDuration = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The maximum time to wait until the games of a started event are created on the next start check.
+    /// </summary>
+    private static readonly TimeSpan GameCreationTimeout = TimeSpan.FromSeconds(10);
+
+    private static readonly TimeSpan GameCreationCheckInterval = TimeSpan.FromMilliseconds(100);
 
     private static readonly IReadOnlyList<EventEntry> Events =
     [
@@ -86,43 +99,73 @@ public class StartEventChatCommandPlugIn : IChatCommandPlugIn
             return;
         }
 
-        if (starter.IsEventActive(context))
+        var startsAtUtc = DateTime.UtcNow.Add(StartDelay);
+        var alreadyActive = starter.IsEventActive(context);
+        if (!alreadyActive)
         {
-            // A scheduled run may still be open for minutes: it closes in one minute like a started one.
+            var durationOverride = starter as IMiniGameEntranceDurationOverride;
+            durationOverride?.SetNextEnterDuration(StartDelay);
+            var result = await GameMasterEventActions.StartAsync(context, miniGameType, false, CancellationToken.None).ConfigureAwait(false);
+            if (!result.Succeeded)
+            {
+                durationOverride?.SetNextEnterDuration(null);
+                await player.ShowBlueMessageAsync($"{entry.Name} could not be started: {result.Error}").ConfigureAwait(false);
+                return;
+            }
+
+            player.Logger.LogInformation("Player {player} started {event} by chat command.", player, entry.Name);
+        }
+
+        // A scheduled run may be open for minutes, or close in a few seconds: it starts in one minute, too.
+        // A started run creates its games on the next start check of the event plug-in.
+        var openGames = await GetOpenGamesAsync(context, miniGameType, alreadyActive ? TimeSpan.Zero : GameCreationTimeout).ConfigureAwait(false);
+        var moved = false;
+        foreach (var game in openGames)
+        {
+            moved |= game.TryMoveStart(startsAtUtc, MinimumEnterDuration);
+        }
+
+        if (moved && alreadyActive)
+        {
+            player.Logger.LogInformation("Player {player} moved the start of the open {event} by chat command.", player, entry.Name);
+        }
+
+        var now = DateTime.UtcNow;
+        var startsAt = openGames.Select(game => (DateTime?)game.StartsAtUtc).Max();
+        var entranceClosesAt = openGames.Select(game => (DateTime?)game.EnterEndsAtUtc).Max();
+        string message;
+        if (startsAt is { } start && entranceClosesAt is { } close && close > now)
+        {
+            var prefix = alreadyActive ? $"{entry.Name} is already open." : $"{entry.Name} is open now.";
+            message = $"{prefix} It starts in {Math.Ceiling((start - now).TotalSeconds)} seconds, the entrance closes in {Math.Ceiling((close - now).TotalSeconds)} seconds.";
+        }
+        else if (alreadyActive)
+        {
+            message = $"{entry.Name} is already running. Try again when it is over.";
+        }
+        else
+        {
+            message = $"{entry.Name} starts now. The entrance closes in 1 minute.";
+        }
+
+        await player.ShowBlueMessageAsync(message).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<List<MiniGameContext>> GetOpenGamesAsync(IGameContext context, MiniGameType miniGameType, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow.Add(timeout);
+        while (true)
+        {
             var openGames = context.MiniGames.GetRunningMiniGames(miniGameType)
                 .Where(game => game is { IsDisposed: false, IsDisposing: false, State: MiniGameState.Open })
                 .ToList();
-            var shortened = false;
-            foreach (var game in openGames)
+            if (openGames.Count > 0 || DateTime.UtcNow >= deadline)
             {
-                shortened |= game.TryShortenEntrance(EnterDuration);
+                return openGames;
             }
 
-            if (shortened)
-            {
-                player.Logger.LogInformation("Player {player} shortened the open entrance of {event} by chat command.", player, entry.Name);
-            }
-
-            var openUntil = openGames.Select(game => (DateTime?)game.EnterEndsAtUtc).Max();
-            var message = openUntil is { } until && until > DateTime.UtcNow
-                ? $"{entry.Name} is already open, the entrance closes in {Math.Ceiling((until - DateTime.UtcNow).TotalSeconds)} seconds."
-                : $"{entry.Name} is already running. Try again when it is over.";
-            await player.ShowBlueMessageAsync(message).ConfigureAwait(false);
-            return;
+            await Task.Delay(GameCreationCheckInterval).ConfigureAwait(false);
         }
-
-        var durationOverride = starter as IMiniGameEntranceDurationOverride;
-        durationOverride?.SetNextEnterDuration(EnterDuration);
-        var result = await GameMasterEventActions.StartAsync(context, miniGameType, false, CancellationToken.None).ConfigureAwait(false);
-        if (!result.Succeeded)
-        {
-            durationOverride?.SetNextEnterDuration(null);
-            await player.ShowBlueMessageAsync($"{entry.Name} could not be started: {result.Error}").ConfigureAwait(false);
-            return;
-        }
-
-        player.Logger.LogInformation("Player {player} started {event} by chat command.", player, entry.Name);
-        await player.ShowBlueMessageAsync($"{entry.Name} starts now. The entrance closes in 1 minute.").ConfigureAwait(false);
     }
 
     private static async ValueTask StartPeriodicTaskAsync(Player player, EventEntry entry)

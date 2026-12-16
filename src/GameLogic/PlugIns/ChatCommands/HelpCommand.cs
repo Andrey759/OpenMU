@@ -49,7 +49,7 @@ public class HelpCommand : IChatCommandPlugIn
     [
         ("/help", true, "Show commands. '/help move' shows details of a command."),
         ("/move", true, "Teleport to a place, e.g. '/move losttower7'."),
-        ("/event", true, "Start an event now with 1 minute to enter, e.g. '/event bc'."),
+        ("/event", true, "Start an event now, it begins in 1 minute, e.g. '/event bc'."),
         ("/sort", true, "Sort the inventory. '/sort vault': the open vault tab, 'cheap': cheapest first."),
         ("/pick", false, "Auto pickup on/off. '/help pick' shows the rules."),
         ("/add", true, "Add stat points, e.g. '/add str 100'."),
