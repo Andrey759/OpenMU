@@ -11,7 +11,8 @@ using MUnique.OpenMU.PlugIns;
 
 /// <summary>
 /// The auto pickup of the personal server: the server picks up the drops of the monsters which a player
-/// killed, if the player turned it on with '/pick' and the drop matches one of the player's rules.
+/// killed and the event rewards which were dropped for the player (e.g. in the Chaos Castle),
+/// if the player turned it on with '/pick' and the drop matches one of the player's rules.
 /// </summary>
 /// <remarks>
 /// The server is the only source of truth, the client has no timer or state of its own for it:
@@ -26,9 +27,9 @@ using MUnique.OpenMU.PlugIns;
 /// and items which the player dropped himself are never picked up again.
 /// </remarks>
 [PlugIn]
-[Display(Name = "Auto pickup", Description = "Picks up the drops of the monsters which a player killed, after a delay and in a radius, if the player turned it on with '/pick' and the drop matches one of the player's rules.")]
+[Display(Name = "Auto pickup", Description = "Picks up the drops of the monsters which a player killed and the dropped event rewards, after a delay and in a radius, if the player turned it on with '/pick' and the drop matches one of the player's rules.")]
 [Guid("2BE24FD2-C129-489D-9E1E-E2EE85E59763")]
-public sealed class AutoPickupPlugIn : IFeaturePlugIn, IMonsterItemDroppedPlugIn, IMonsterMoneyDroppedPlugIn,
+public sealed class AutoPickupPlugIn : IFeaturePlugIn, IMonsterItemDroppedPlugIn, IMonsterMoneyDroppedPlugIn, IRewardItemDroppedPlugIn,
     ISupportCustomConfiguration<AutoPickupConfiguration>, ISupportDefaultCustomConfiguration
 {
     private readonly PickupItemAction _pickupAction = new();
@@ -53,6 +54,13 @@ public sealed class AutoPickupPlugIn : IFeaturePlugIn, IMonsterItemDroppedPlugIn
     public ValueTask MonsterMoneyDroppedAsync(AttackableNpcBase monster, Player killer, DroppedMoney droppedMoney)
     {
         this.SchedulePickup(killer, droppedMoney);
+        return ValueTask.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public ValueTask RewardItemDroppedAsync(Player player, DroppedItem droppedItem)
+    {
+        this.SchedulePickup(player, droppedItem);
         return ValueTask.CompletedTask;
     }
 

@@ -15,6 +15,7 @@ using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.GameLogic.MiniGames;
 using MUnique.OpenMU.GameLogic.PlayerActions.Items;
 using MUnique.OpenMU.GameLogic.PlugIns;
+using MUnique.OpenMU.GameLogic.PlugIns.AutoPickup;
 using MUnique.OpenMU.GameLogic.Views.Inventory;
 using MUnique.OpenMU.Pathfinding;
 using MUnique.OpenMU.Persistence;
@@ -247,6 +248,29 @@ public class MiniGameRewardServiceTests
         Assert.That(drop.Item, Is.TypeOf<TemporaryItem>());
         Assert.That(drop.IsPlayerAnOwner(player), Is.True);
         Assert.That(world.CreatedItems, Is.Empty);
+    }
+
+    /// <summary>A ground reward is picked up by the auto pickup ('/pick') like the drops of the player's kills.</summary>
+    [Test]
+    public async Task DroppedRewardIsPickedUpByAutoPickupAsync()
+    {
+        await using var world = await RewardWorld.CreateAsync().ConfigureAwait(false);
+        world.Reward.RewardType = MiniGameRewardType.ItemDrop;
+        world.Player.SelectedCharacter!.AutoPickupEnabled = true;
+        world.Player.SelectedCharacter.AutoPickupFilter = "all";
+        world.Player.GameContext.PlugInManager.RegisterPlugInAtPlugInPoint<IRewardItemDroppedPlugIn>(
+            new AutoPickupPlugIn { Configuration = new AutoPickupConfiguration { DelayMilliseconds = 0 } });
+
+        await world.Service.GiveRewardsAndGetBonusScoreAsync(world.Player, 1).ConfigureAwait(false);
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (world.CreatedItems.Count == 0 || !world.Storage.Items.Contains(world.CreatedItems[0]))
+        {
+            Assert.That(stopwatch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)), "The dropped reward wasn't picked up.");
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+
+        Assert.That(world.Drops, Is.Empty);
     }
 
     [Guid("5EC1574D-0BD4-427B-B7CF-D04E5F730650")]

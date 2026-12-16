@@ -6,6 +6,7 @@ namespace MUnique.OpenMU.GameLogic.MiniGames;
 
 using System.Collections.Concurrent;
 using MUnique.OpenMU.DataModel.Statistics;
+using MUnique.OpenMU.GameLogic.PlugIns;
 using MUnique.OpenMU.GameLogic.Views.Inventory;
 using MUnique.OpenMU.Persistence;
 
@@ -224,6 +225,9 @@ internal sealed class MiniGameRewardService
             var droppedItem = new DroppedItem(item, player.RandomPosition, this._map, player, player.GetAsEnumerable());
             this._logger.LogDebug("{context}: Reward {item} for {player} has been dropped by players coordinates {position}.", this._owner, item, player, player.Position);
             await this._map.AddAsync(droppedItem).ConfigureAwait(false);
+            await this._gameContext.PlugInManager.NotifyPlugInsAsync<IRewardItemDroppedPlugIn>(
+                p => p.RewardItemDroppedAsync(player, droppedItem),
+                this._logger).ConfigureAwait(false);
         }
     }
 
