@@ -15,7 +15,8 @@ using MUnique.OpenMU.PlugIns;
 /// <summary>
 /// A chat command which lets a player start a scheduled event right now, e.g. '/event bc'.
 /// Mini games open their entrance for one minute only, so the player can start it while
-/// standing next to the entrance NPC. Invasions and the happy hour start immediately.
+/// standing next to the entrance NPC. An entrance which is already open for longer closes in one minute, too.
+/// Invasions and the happy hour start immediately.
 /// </summary>
 [Guid("3E0C2B7A-5D41-4F8E-9A63-2C7B1E4D8F10")]
 [PlugIn]
@@ -87,10 +88,22 @@ public class StartEventChatCommandPlugIn : IChatCommandPlugIn
 
         if (starter.IsEventActive(context))
         {
-            var openUntil = context.MiniGames.GetRunningMiniGames(miniGameType)
+            // A scheduled run may still be open for minutes: it closes in one minute like a started one.
+            var openGames = context.MiniGames.GetRunningMiniGames(miniGameType)
                 .Where(game => game is { IsDisposed: false, IsDisposing: false, State: MiniGameState.Open })
-                .Select(game => (DateTime?)game.EnterEndsAtUtc)
-                .Max();
+                .ToList();
+            var shortened = false;
+            foreach (var game in openGames)
+            {
+                shortened |= game.TryShortenEntrance(EnterDuration);
+            }
+
+            if (shortened)
+            {
+                player.Logger.LogInformation("Player {player} shortened the open entrance of {event} by chat command.", player, entry.Name);
+            }
+
+            var openUntil = openGames.Select(game => (DateTime?)game.EnterEndsAtUtc).Max();
             var message = openUntil is { } until && until > DateTime.UtcNow
                 ? $"{entry.Name} is already open, the entrance closes in {Math.Ceiling((until - DateTime.UtcNow).TotalSeconds)} seconds."
                 : $"{entry.Name} is already running. Try again when it is over.";

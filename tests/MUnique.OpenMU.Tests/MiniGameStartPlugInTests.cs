@@ -307,6 +307,36 @@ public class MiniGameStartPlugInTests
     }
 
     /// <summary>
+    /// Tests that an open entrance can be shortened, e.g. by '/event' during a scheduled run,
+    /// and closes then at the new time, but isn't extended.
+    /// </summary>
+    [Test]
+    public async Task ShortenedEntranceClosesEarlyAsync()
+    {
+        var definition = this.CreateDefinition(TimeSpan.FromMinutes(2));
+        var (fakeContext, manager, _) = this.CreateAnnouncingContext(definition);
+        var game = this.CreateGame(fakeContext, manager, definition);
+        manager.GameToCreate = game;
+        var state = new PeriodicTaskGameServerState(fakeContext.Object);
+
+        await this._plugIn.StartForTestAsync(state).ConfigureAwait(false);
+        Assert.That(game.State, Is.EqualTo(MiniGameState.Open));
+
+        Assert.That(game.TryShortenEntrance(TimeSpan.FromMinutes(5)), Is.False, "A shorter entrance must not be extended.");
+        Assert.That(game.TryShortenEntrance(TimeSpan.FromMilliseconds(300)), Is.True);
+        Assert.That(game.EnterEndsAtUtc, Is.LessThan(DateTime.UtcNow.AddSeconds(1)));
+
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (game.State == MiniGameState.Open && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+
+        Assert.That(game.State, Is.Not.EqualTo(MiniGameState.Open));
+        Assert.That(game.TryShortenEntrance(TimeSpan.Zero), Is.False, "A closed entrance can't be shortened.");
+    }
+
+    /// <summary>
     /// Tests that the entrance queries never create games: no announcement state may
     /// reference a game that was never started.
     /// </summary>

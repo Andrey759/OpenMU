@@ -30,6 +30,12 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// </summary>
     private static readonly TimeSpan CountdownMessageDuration = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// The interval in which the entering phase checks its end, which can be moved earlier
+    /// by <see cref="TryShortenEntrance"/>.
+    /// </summary>
+    private static readonly TimeSpan EnterEndCheckInterval = TimeSpan.FromSeconds(1);
+
     private readonly IGameContext _gameContext;
     private readonly IMapInitializer _mapInitializer;
     private readonly MiniGamePlayerRegistry _players;
@@ -47,6 +53,8 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     private readonly SkippableDelay _skipDelay;
 
     private readonly TimeSpan _enterDuration;
+
+    private long _enterEndsAtUtcTicks;
 
     private int _gameLoopStarted;
 
@@ -66,7 +74,7 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
         this.Key = key;
         this.Definition = definition;
         this._enterDuration = EnterDurationOverride.Value ?? definition.EnterDuration;
-        this.EnterEndsAtUtc = DateTime.UtcNow.Add(this._enterDuration.AtLeast(CountdownMessageDuration));
+        this._enterEndsAtUtcTicks = DateTime.UtcNow.Add(this._enterDuration.AtLeast(CountdownMessageDuration)).Ticks;
         this.Logger = this._gameContext.LoggerFactory.CreateLogger(this.GetType());
         this.DropGenerator = this._gameContext.DropGenerator;
         this._skipDelay = new SkippableDelay(this.Logger, this);
@@ -120,9 +128,9 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     /// <summary>
     /// Gets the UTC time when the entering phase ends. It's derived from the creation
     /// time and the configured <see cref="MiniGameDefinition.EnterDuration"/> and is used
-    /// for the entrance announcements.
+    /// for the entrance announcements. <see cref="TryShortenEntrance"/> can move it earlier.
     /// </summary>
-    public DateTime EnterEndsAtUtc { get; }
+    public DateTime EnterEndsAtUtc => new(Interlocked.Read(ref this._enterEndsAtUtcTicks), DateTimeKind.Utc);
 
     /// <summary>
     /// Gets the map on which the game takes place.
@@ -258,6 +266,23 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     public bool SkipCurrentWait()
     {
         return this._skipDelay.TrySkip();
+    }
+
+    /// <summary>
+    /// Shortens the entering phase, so that the entrance closes after the specified time at the latest,
+    /// e.g. when a player starts an event with '/event' while its scheduled entrance is still open for longer.
+    /// A shorter remaining entering time isn't extended.
+    /// </summary>
+    /// <param name="maximumRemaining">The maximum remaining time until the entrance closes.</param>
+    /// <returns><c>true</c>, if the entering phase has been shortened; otherwise, <c>false</c>.</returns>
+    public bool TryShortenEntrance(TimeSpan maximumRemaining)
+    {
+        if (this.State != MiniGameState.Open)
+        {
+            return false;
+        }
+
+        return this.TryMoveEnterEndEarlier(DateTime.UtcNow.Add(maximumRemaining));
     }
 
     /// <summary>
@@ -731,6 +756,56 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
         await this.ForEachPlayerAsync(player => player.ShowLocalizedGoldenMessageAsync(messageKey, args).AsTask()).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Moves the end of the entering phase to the specified time, if it's earlier than the current end.
+    /// </summary>
+    /// <param name="enterEndsAtUtc">The new end of the entering phase.</param>
+    /// <returns><c>true</c>, if the end has been moved; otherwise, <c>false</c>.</returns>
+    private bool TryMoveEnterEndEarlier(DateTime enterEndsAtUtc)
+    {
+        var ticks = enterEndsAtUtc.Ticks;
+        long current;
+        do
+        {
+            current = Interlocked.Read(ref this._enterEndsAtUtcTicks);
+            if (current <= ticks)
+            {
+                return false;
+            }
+        }
+        while (Interlocked.CompareExchange(ref this._enterEndsAtUtcTicks, ticks, current) != current);
+
+        return true;
+    }
+
+    /// <summary>
+    /// Waits until the entering phase ends at <see cref="EnterEndsAtUtc"/>. Its end is checked every
+    /// <see cref="EnterEndCheckInterval"/>, so that a shortened entrance closes in time.
+    /// The players of a non-shared game get the remaining full minutes announced.
+    /// One skip ends the whole entering phase.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    private async ValueTask WaitForEnterEndAsync(CancellationToken cancellationToken)
+    {
+        var lastAnnouncedMinutes = 0;
+        while (this.EnterEndsAtUtc - DateTime.UtcNow is var remaining && remaining > TimeSpan.Zero)
+        {
+            // The check interval is added, so that a full minute is announced when the check is a bit late.
+            var minutesLeft = (int)(remaining + EnterEndCheckInterval).TotalMinutes;
+            if (minutesLeft >= 1 && minutesLeft != lastAnnouncedMinutes
+                && this.Definition.MapCreationPolicy != MiniGameMapCreationPolicy.Shared)
+            {
+                lastAnnouncedMinutes = minutesLeft;
+                await this.ShowGoldenMessageAsync(nameof(PlayerMessage.MiniGameStartsInMinutesFormat), this.Definition.Name, minutesLeft).ConfigureAwait(false);
+            }
+
+            if (await this.DelayWithSkipAsync(remaining.AtMost(EnterEndCheckInterval), cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
+        }
+    }
+
     private async ValueTask RunGameAsync(CancellationToken cancellationToken)
     {
         this.Logger.LogDebug("{context}: Running the game ...", this);
@@ -743,27 +818,8 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
             var exitDuration = this.Definition.ExitDuration.Subtract(CountdownMessageDuration).AtLeast(CountdownMessageDuration);
 
             this.Logger.LogDebug("{context}: Waiting for entering players for {enterDuration}", this, enterDuration);
-
-            var messagePeriod = TimeSpan.FromMinutes(1);
-            for (; enterDuration >= messagePeriod; enterDuration = enterDuration.Subtract(messagePeriod))
-            {
-                if (this.Definition.MapCreationPolicy != MiniGameMapCreationPolicy.Shared)
-                {
-                    await this.ShowGoldenMessageAsync(nameof(PlayerMessage.MiniGameStartsInMinutesFormat), this.Definition.Name, (int)enterDuration.TotalMinutes).ConfigureAwait(false);
-                }
-
-                if (await this.DelayWithSkipAsync(messagePeriod, cancellationToken).ConfigureAwait(false))
-                {
-                    // One skip ends the whole entering phase, not just one minute of it.
-                    enterDuration = TimeSpan.Zero;
-                    break;
-                }
-            }
-
-            if (enterDuration > TimeSpan.Zero)
-            {
-                await this.DelayWithSkipAsync(enterDuration, cancellationToken).ConfigureAwait(false);
-            }
+            this.TryMoveEnterEndEarlier(DateTime.UtcNow.Add(enterDuration));
+            await this.WaitForEnterEndAsync(cancellationToken).ConfigureAwait(false);
 
             await this.CloseEntranceAsync().ConfigureAwait(false);
             if (this.PlayerCount < this.MinimumPlayerCount)
