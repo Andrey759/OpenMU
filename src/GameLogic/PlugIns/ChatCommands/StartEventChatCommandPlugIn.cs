@@ -6,8 +6,10 @@ namespace MUnique.OpenMU.GameLogic.PlugIns.ChatCommands;
 
 using System.Runtime.InteropServices;
 using System.Threading;
+using MUnique.OpenMU.DataModel.Configuration;
 using MUnique.OpenMU.GameLogic.Administration;
 using MUnique.OpenMU.GameLogic.MiniGames;
+using MUnique.OpenMU.GameLogic.PlayerActions.MiniGames;
 using MUnique.OpenMU.GameLogic.PlugIns.InvasionEvents;
 using MUnique.OpenMU.GameLogic.PlugIns.PeriodicTasks;
 using MUnique.OpenMU.PlugIns;
@@ -89,6 +91,31 @@ public class StartEventChatCommandPlugIn : IChatCommandPlugIn
         }
     }
 
+    /// <summary>
+    /// Gets the open games of a mini game type. Waits until all of them are created.
+    /// </summary>
+    /// <param name="context">The game context.</param>
+    /// <param name="miniGameType">The type of the mini game.</param>
+    /// <param name="expectedCount">The number of games to wait for.</param>
+    /// <param name="timeout">The maximum time to wait.</param>
+    /// <returns>The open games, which can be less than expected after the timeout.</returns>
+    internal static async ValueTask<List<MiniGameContext>> GetOpenGamesAsync(IGameContext context, MiniGameType miniGameType, int expectedCount, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow.Add(timeout);
+        while (true)
+        {
+            var openGames = context.MiniGames.GetRunningMiniGames(miniGameType)
+                .Where(game => game is { IsDisposed: false, IsDisposing: false, State: MiniGameState.Open })
+                .ToList();
+            if (openGames.Count >= expectedCount || DateTime.UtcNow >= deadline)
+            {
+                return openGames;
+            }
+
+            await Task.Delay(GameCreationCheckInterval).ConfigureAwait(false);
+        }
+    }
+
     private static async ValueTask StartMiniGameAsync(Player player, EventEntry entry, MiniGameType miniGameType)
     {
         var context = player.GameContext;
@@ -117,8 +144,10 @@ public class StartEventChatCommandPlugIn : IChatCommandPlugIn
         }
 
         // A scheduled run may be open for minutes, or close in a few seconds: it starts in one minute, too.
-        // A started run creates its games on the next start check of the event plug-in.
-        var openGames = await GetOpenGamesAsync(context, miniGameType, alreadyActive ? TimeSpan.Zero : GameCreationTimeout).ConfigureAwait(false);
+        // A started run creates its games on the next start check of the event plug-in, one level after another.
+        var expectedGameCount = context.Configuration.MiniGameDefinitions
+            .Count(d => d.Type == miniGameType && d.MapCreationPolicy == MiniGameMapCreationPolicy.Shared && d.IsAvailable());
+        var openGames = await GetOpenGamesAsync(context, miniGameType, expectedGameCount, alreadyActive ? TimeSpan.Zero : GameCreationTimeout).ConfigureAwait(false);
         var moved = false;
         foreach (var game in openGames)
         {
@@ -149,23 +178,6 @@ public class StartEventChatCommandPlugIn : IChatCommandPlugIn
         }
 
         await player.ShowBlueMessageAsync(message).ConfigureAwait(false);
-    }
-
-    private static async ValueTask<List<MiniGameContext>> GetOpenGamesAsync(IGameContext context, MiniGameType miniGameType, TimeSpan timeout)
-    {
-        var deadline = DateTime.UtcNow.Add(timeout);
-        while (true)
-        {
-            var openGames = context.MiniGames.GetRunningMiniGames(miniGameType)
-                .Where(game => game is { IsDisposed: false, IsDisposing: false, State: MiniGameState.Open })
-                .ToList();
-            if (openGames.Count > 0 || DateTime.UtcNow >= deadline)
-            {
-                return openGames;
-            }
-
-            await Task.Delay(GameCreationCheckInterval).ConfigureAwait(false);
-        }
     }
 
     private static async ValueTask StartPeriodicTaskAsync(Player player, EventEntry entry)

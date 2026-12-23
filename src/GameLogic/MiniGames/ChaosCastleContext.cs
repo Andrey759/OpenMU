@@ -36,6 +36,7 @@ using Nito.Disposables.Internals;
 /// Rewards: A jewel and/or an ancient item.
 ///
 /// Different to the original chaos castle, we don't apply additional damage when players get moved.
+/// Personal server: they get moved by up to 2 instead of 4 coordinates.
 /// </remarks>
 public sealed class ChaosCastleContext : MiniGameContext
 {
@@ -46,9 +47,9 @@ public sealed class ChaosCastleContext : MiniGameContext
 
     private static readonly (int Min, int Max)[] BlowOutDistance =
     {
-        (3, 4),
-        (3, 4),
-        (2, 3),
+        (1, 2),
+        (1, 2),
+        (1, 1),
         (0, 1),
     };
 
@@ -177,6 +178,9 @@ public sealed class ChaosCastleContext : MiniGameContext
             return;
         }
 
+        // The client removes the ground by the state. Without this update, players would see that up to one second
+        // after they fell.
+        await this.UpdateStateForAllAsync().ConfigureAwait(false);
         await this.CheckForFallenUsersAsync().ConfigureAwait(false);
         await this.PullMonstersAsync(changeEvent).ConfigureAwait(false);
     }

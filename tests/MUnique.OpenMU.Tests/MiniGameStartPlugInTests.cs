@@ -10,6 +10,7 @@ using Moq;
 using MUnique.OpenMU.DataModel.Configuration;
 using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.GameLogic.MiniGames;
+using MUnique.OpenMU.GameLogic.PlugIns.ChatCommands;
 using MUnique.OpenMU.GameLogic.PlugIns.PeriodicTasks;
 using MUnique.OpenMU.Interfaces;
 using MUnique.OpenMU.Persistence;
@@ -344,6 +345,25 @@ public class MiniGameStartPlugInTests
 
         Assert.That(game.State, Is.Not.EqualTo(MiniGameState.Open));
         Assert.That(game.TryMoveStart(DateTime.UtcNow.AddMinutes(1), TimeSpan.Zero), Is.False, "A closed entrance can't be moved.");
+    }
+
+    /// <summary>
+    /// Tests that '/event' waits for the games of all levels, which are created one after another.
+    /// Otherwise, it would move the start of the first ones only.
+    /// </summary>
+    [Test]
+    public async Task StartedEventWaitsForAllGamesAsync()
+    {
+        var definition = this.CreateDefinition(TimeSpan.FromMinutes(2));
+        var (fakeContext, manager, _) = this.CreateAnnouncingContext(definition);
+        manager.Games.Add(this.CreateGame(fakeContext, manager, definition));
+
+        var openGames = StartEventChatCommandPlugIn.GetOpenGamesAsync(fakeContext.Object, definition.Type, 2, TimeSpan.FromSeconds(10)).AsTask();
+        await Task.Delay(300).ConfigureAwait(false);
+        Assert.That(openGames.IsCompleted, Is.False, "The second game is not created yet.");
+
+        manager.Games.Add(this.CreateGame(fakeContext, manager, definition));
+        Assert.That(await openGames.ConfigureAwait(false), Has.Count.EqualTo(2));
     }
 
     /// <summary>
