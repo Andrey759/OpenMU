@@ -30,6 +30,8 @@ using Nito.Disposables.Internals;
 ///     * less than 40
 ///     * less than 30
 ///     * less than 20
+///   Players who stand on the fallen floor die. Monsters leave it by themselves during the last <see cref="EvacuationKillCount"/> kills
+///   before the collapse.
 /// A player has won, if:
 ///   1) It's the last remaining object on the map
 ///   2) The time is up and it has the highest kill count
@@ -44,6 +46,11 @@ public sealed class ChaosCastleContext : MiniGameContext
 
     private const int MonsterKillPoints = 2;
     private const int PlayerKillPoints = 1;
+
+    /// <summary>
+    /// The number of kills before a collapse, at which the monsters begin to leave the floor which falls down.
+    /// </summary>
+    private const int EvacuationKillCount = 10;
 
     private static readonly (int Min, int Max)[] BlowOutDistance =
     {
@@ -173,7 +180,7 @@ public sealed class ChaosCastleContext : MiniGameContext
     {
         await base.OnTerrainChangedAsync(changeEvent).ConfigureAwait(false);
 
-        if (changeEvent.TerrainChanges.All(c => c.TerrainAttribute != TerrainAttributeType.NoGround))
+        if (!IsCollapse(changeEvent))
         {
             return;
         }
@@ -182,6 +189,9 @@ public sealed class ChaosCastleContext : MiniGameContext
         // after they fell.
         await this.UpdateStateForAllAsync().ConfigureAwait(false);
         await this.CheckForFallenUsersAsync().ConfigureAwait(false);
+
+        // The next floor to fall is closed first, so that no monster is pulled there.
+        await this.EvacuateNextCollapsingFloorAsync().ConfigureAwait(false);
         await this.PullMonstersAsync(changeEvent).ConfigureAwait(false);
     }
 
@@ -299,6 +309,11 @@ public sealed class ChaosCastleContext : MiniGameContext
         {
             this.Logger.LogError(ex, "Unexpected Error when handling a monster death.");
         }
+    }
+
+    private static bool IsCollapse(MiniGameChangeEvent changeEvent)
+    {
+        return changeEvent.TerrainChanges.Any(c => c is { SetTerrainAttribute: true, TerrainAttribute: TerrainAttributeType.NoGround });
     }
 
     // see also BlowObjsFromPoint
@@ -427,6 +442,8 @@ public sealed class ChaosCastleContext : MiniGameContext
                     break;
                 }
 
+                await this.EvacuateNextCollapsingFloorAsync().ConfigureAwait(false);
+
                 this._remainingTime = ending.Subtract(DateTime.UtcNow);
             }
 
@@ -535,104 +552,51 @@ public sealed class ChaosCastleContext : MiniGameContext
         this.Logger.LogDebug("Monsters created.");
     }
 
+    /// <summary>
+    /// Lets the monsters leave the floor which falls down next, shortly before it happens.
+    /// </summary>
+    private async ValueTask EvacuateNextCollapsingFloorAsync()
+    {
+        if (this.NextEvent is not { } nextEvent
+            || !IsCollapse(nextEvent)
+            || this.NextEventRequiredKills - this.NextEventActualKills > EvacuationKillCount)
+        {
+            return;
+        }
+
+        CollapsingFloor.CloseForMonsters(this.Map.Terrain, nextEvent.TerrainChanges);
+        var middle = CollapsingFloor.GetMiddle(nextEvent.TerrainChanges);
+        foreach (var monster in this._monsters.Keys)
+        {
+            try
+            {
+                await CollapsingFloor.LeaveAsync(monster, middle).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                // A single monster must not end the event loop. If it stays, it's pulled when the floor falls.
+                this.Logger.LogError(ex, "Unexpected error when monster {monster} leaves the collapsing floor.", monster);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Pulls the monsters to the remaining floor which didn't leave the fallen one in time, e.g. because they were frozen
+    /// or because many objects died at once.
+    /// </summary>
+    /// <param name="changeEvent">The event by which the floor fell down.</param>
     private async ValueTask PullMonstersAsync(MiniGameChangeEvent changeEvent)
     {
-        // Determine middle:
-        var minX = changeEvent.TerrainChanges.Min(c => c.StartX);
-        var maxX = changeEvent.TerrainChanges.Max(c => c.EndX);
-        var minY = changeEvent.TerrainChanges.Min(c => c.StartY);
-        var maxY = changeEvent.TerrainChanges.Max(x => x.EndY);
-
-        var middlePoint = new Point((byte)((minX + maxX) / 2), (byte)((minY + maxY) / 2));
-
-        var walkMap = this.Map.Terrain.WalkMap;
-
-        var monstersNeedPull = this._monsters.Keys
-            .Where(m => !walkMap[m.Position.X, m.Position.Y])
-            .Where(m => m.IsAlive);
-
-        bool MoveByX(byte distance, ref Point resultTarget, bool setTargetAnyway = false)
+        var terrain = this.Map.Terrain;
+        var middle = CollapsingFloor.GetMiddle(changeEvent.TerrainChanges);
+        foreach (var monster in this._monsters.Keys.Where(m => m.IsAlive && !terrain.WalkMap[m.Position.X, m.Position.Y]))
         {
-            var offset = new Point(0, distance);
-            var target = resultTarget;
-            if (target.Y < middlePoint.Y)
+            if (CollapsingFloor.FindRemainingFloor(terrain, monster.Position, middle) is { } target)
             {
-                target += offset;
-            }
-            else if (target.Y > middlePoint.Y)
-            {
-                target -= offset;
+                this.Logger.LogDebug("Moving {monster} to {target}", monster, target);
+                await monster.MoveAsync(target).ConfigureAwait(false);
             }
             else
-            {
-                // we're already good to go!
-            }
-
-            return EvaluateTarget(target, ref resultTarget, setTargetAnyway);
-        }
-
-        bool MoveByY(byte distance, ref Point resultTarget, bool setTargetAnyway = false)
-        {
-            var offset = new Point(distance, 0);
-            var target = resultTarget;
-            if (target.X < middlePoint.X)
-            {
-                target += offset;
-            }
-            else if (target.X > middlePoint.X)
-            {
-                target -= offset;
-            }
-            else
-            {
-                // we're already good to go!
-            }
-
-            return EvaluateTarget(target, ref resultTarget, setTargetAnyway);
-        }
-
-        bool MoveByXandY(byte distance, ref Point resultTarget)
-        {
-            var target = resultTarget;
-            MoveByX(distance, ref target, true);
-            MoveByY(distance, ref target, true);
-            return EvaluateTarget(target, ref resultTarget, false);
-        }
-
-        bool EvaluateTarget(Point target, ref Point resultTarget, bool setTargetAnyway)
-        {
-            if (walkMap[target.X, target.Y])
-            {
-                resultTarget = target;
-                return true;
-            }
-
-            if (setTargetAnyway)
-            {
-                resultTarget = target;
-            }
-
-            return false;
-        }
-
-        foreach (var monster in monstersNeedPull)
-        {
-            var moved = false;
-            for (byte dist = 1; dist <= 5; dist++)
-            {
-                var target = monster.Position;
-                if (MoveByX(dist, ref target)
-                    || MoveByY(dist, ref target)
-                    || MoveByXandY(dist, ref target))
-                {
-                    this.Logger.LogDebug("Moving {monster} by {dist} steps to {target}", monster, dist, target);
-                    await monster.MoveAsync(target).ConfigureAwait(false);
-                    moved = true;
-                    break;
-                }
-            }
-
-            if (!moved)
             {
                 this.Logger.LogDebug("Couldn't move monster {monster} to valid coordinate.", monster);
             }

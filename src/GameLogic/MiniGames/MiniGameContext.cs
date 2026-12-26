@@ -217,6 +217,11 @@ public class MiniGameContext : AsyncDisposable, IEventStateProvider
     protected CancellationToken GameEndedToken => this._gameEndedCts.Token;
 
     /// <summary>
+    /// Gets the next event which targets should be fulfilled by the players, or <c>null</c> when there is no next event.
+    /// </summary>
+    protected MiniGameChangeEvent? NextEvent => this._changeEvents.Current?.Definition;
+
+    /// <summary>
     /// Gets the kills required by the next event which targets should be fulfilled
     /// by the players, or 0 when there is no next event.
     /// </summary>
